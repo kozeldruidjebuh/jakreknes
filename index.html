@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gKSpYzqtrYQ8r+NJ4/Kl56eAVLkA37ogCcvRJslUX7k='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ErUnhXI5YPstJm2tQ1jf+NckaqQUOMuNhkeYUA8xyH4='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -103,6 +103,16 @@ article strong{font-size:15px}
 #ideaForm .actions{position:sticky;bottom:0;background:#fffffc;display:flex;gap:8px;padding:8px 0;border-top:1px solid #d8ded5}
 #ideaForm .actions .primary{flex:1}
 #ideaForm small{display:block;margin-bottom:12px}
+#board .mobileLists{display:none}
+@media(max-width:760px){
+ #board .desktopLists,#board #newList.collapsed,#board .mobileLists~p{display:none}
+ #board .mobileLists{display:flex;gap:8px;align-items:center;margin-top:12px}
+ #board .mobileLists select{flex:1;background:#e1efe6;border-color:#83ad99;font-weight:600;padding:11px}
+ #board .mobileLists button{white-space:nowrap}
+ #board section:first-child details{margin-top:10px}
+ #board section:first-child summary{margin:0}
+ #ideas:has(#findIdea)>h2{display:none}
+}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
@@ -452,11 +462,25 @@ function renderPlans(){
    (!past?'<button data-act="edit">'+(i.state==='open'||planned?'Upravit návrh':'Navrhnout znovu')+'</button>':'')+
    (!planned&&i.state!=='archived'?'<button data-act="archive">Archivovat</button>':'')+'</div></details></article>'
  }).join('')
- pane.innerHTML='<section><h2>Naše plány</h2><p>Společné seznamy</p><div class="options">'+buttons+'</div>'+
- '<form id="newList"><input aria-label="Název seznamu" name="name" required maxlength="60" placeholder="Třeba 🎭 Kultura"><button>+ Vytvořit seznam</button></form>'+
+ const mobile=list?'<div class="mobileLists"><select id="mobileList" aria-label="Vybrat seznam">'+lists.map(l=>'<option value="'+l.id+'" '+(l===list?'selected':'')+'>'+safe(l.name)+'</option>').join('')+'</select><button id="toggleList" aria-controls="newList" aria-expanded="false">+ Seznam</button></div>':''
+ pane.innerHTML='<section><h2>Naše plány</h2>'+mobile+'<p class="desktopLists">Společné seznamy</p><div class="options desktopLists">'+buttons+'</div>'+
+ '<form id="newList" class="'+(list?'collapsed':'')+'"><input aria-label="Název seznamu" name="name" required maxlength="60" placeholder="Třeba 🎭 Kultura"><button>+ Vytvořit seznam</button></form>'+
  '<details><summary>Oznámení · '+unread.length+' nových</summary>'+(unread.length?'<button data-act="seen">Označit jako přečtené</button>':'')+
  news.map(n=>'<p>'+(n.seen?'':'● ')+safe(n.message)+'</p>').join('')+'</details></section>'+
  '<section id="ideas">'+(list?'<h2>'+safe(list.name)+'</h2><button class="primary" data-act="new">+ Přidat nápad</button><div id="editor"></div>'+(cards?'<div class="filter"><input type="search" id="findIdea" placeholder="Hledat v seznamu…" aria-label="Hledat v seznamu"><select id="ideaState" aria-label="Stav"><option value="">Všechny stavy</option><option value="mine">Čeká na tebe</option><option value="waiting">Čeká na druhého</option><option value="both">Oba máte zájem</option><option value="scheduled">V kalendáři</option><option value="archived">Archiv</option><option value="declined">Odmítnuto</option></select></div><p hidden id="noMatch">Nic nenalezeno.</p>':'')+(cards||'<p>Zatím tu žádný nápad není.</p>'):'<h3>Začněte prvním seznamem</h3><p>Stačí název. Potom můžete oba přidávat nápady.</p>')+'</section>'
+ if($('mobileList')){
+  $('mobileList').onchange=e=>{
+   if($('ideaForm')&&!confirm('Zahodit rozepsané změny a přepnout seznam?')){e.target.value=activeList;return}
+   activeList=e.target.value
+   renderPlans()
+   $('mobileList').focus({preventScroll:true})
+  }
+  $('toggleList').onclick=e=>{
+   const closed=$('newList').classList.toggle('collapsed')
+   e.currentTarget.setAttribute('aria-expanded',String(!closed))
+   if(!closed)$('newList').elements.name.focus()
+  }
+ }
  if($('findIdea')){
   const rows=[...$('ideas').querySelectorAll('article')]
   const search=new Map(items.map(i=>[i.id,plain([i.title,i.note,i.place,i.link].join(' '))]))
