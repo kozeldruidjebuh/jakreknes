@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nIEstM6wa1WJ5vE08REugIBQyyNRwNslIdt4acI+cfM='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-weH7MH1s0mee/dQtxhfMQ2bbEFtZ5DvzaXC3JdU1mHA='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -79,7 +79,7 @@ article strong{font-size:15px}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
-<div hidden id="board"></div><main>
+<p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="board"></div><main>
 <section>
 <nav><h1 id="month"></h1><div><button id="prev" aria-label="Předchozí měsíc">←</button> <button id="next" aria-label="Další měsíc">→</button></div></nav>
 <div class="days" id="grid"></div>
@@ -452,7 +452,10 @@ $('board').onclick=e=>{
  changePlan(a,{id:item.id,rev:item.rev})
 }
 $('showPlans').onclick=()=>{showPlans(true);save()}
-$('showCal').onclick=()=>{showPlans(false);save()}
+$('showCal').onclick=()=>{
+ if(location.hash==='#plany')history.replaceState(null,'',location.pathname+location.search)
+ showPlans(false);save()
+}
 
 $('refresh').onclick=()=>save()
 const tabKey='jr.tab.v1'
@@ -464,7 +467,7 @@ function rememberTab(){
  if(!jwt||!role||deadline<=Date.now())return
  try{
   sessionStorage.setItem(tabKey,JSON.stringify({token:jwt,deadline,selected,activeList,plans:!$('board').hidden}))
- }catch{forgetTab()}
+ }catch{forgetTab();$('storageWarning').hidden=false}
 }
 async function openSession(token,until,expected,view){
  if(!token||!Number.isFinite(until)||until<=Date.now())throw Error()
@@ -487,24 +490,36 @@ async function openSession(token,until,expected,view){
  $('login').close()
  $('logout').textContent=role+' · Odhlásit'
  $('tabs').hidden=false
- showPlans(view?view.plans:location.hash==='#plany')
+ showPlans(location.hash==='#plany'||Boolean(view?.plans))
  draw()
  rememberTab()
 }
 async function start(){
  let view
  try{
-  if(performance.getEntriesByType('navigation')[0]?.type==='reload')
-   view=JSON.parse(sessionStorage.getItem(tabKey))
+  view=JSON.parse(sessionStorage.getItem(tabKey))
  }catch{}
  if(!view||view.deadline<=Date.now())return logout()
  busy=true
  $('signin').inert=true
  $('notice').textContent='Obnovuji přihlášení…'
  try{
-  await openSession(view.token,view.deadline,null,view)
+  try{
+   await openSession(view.token,view.deadline,null,view)
+  }catch(err){
+   if(!(err instanceof TypeError||err.name==='TimeoutError'||err.status>=500))throw err
+   await new Promise(resolve=>setTimeout(resolve,700))
+   await openSession(view.token,view.deadline,null,view)
+  }
   $('notice').textContent=''
- }catch{logout('Přihlas se prosím znovu.')}
+ }catch(err){
+  if(view.deadline>Date.now()&&(err instanceof TypeError||err.name==='TimeoutError'||err.status>=500)){
+   jwt='';role='';slots=[];board=null
+   $('notice').textContent='Spojení se nezdařilo. Obnov stránku, až budeš online.'
+   $('logout').textContent='Odhlásit'
+   expiry=setTimeout(()=>logout(),view.deadline-Date.now())
+  }else logout('Přihlas se prosím znovu.')
+ }
  finally{busy=false;$('signin').inert=false}
 }
 window.addEventListener('pagehide',rememberTab)
@@ -513,6 +528,6 @@ document.addEventListener('visibilitychange',()=>{
  else if(jwt&&deadline<=Date.now())logout('Platnost přihlášení vypršela.')
 })
 start()
-window.addEventListener('pageshow',e=>{if(e.persisted)logout()})
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 </script>
 </html>
