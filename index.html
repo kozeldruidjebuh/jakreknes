@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gNI+lN5j55VsmWICFOhsD7bL2+lDRV8j5yHJr4f0hiM='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gKSpYzqtrYQ8r+NJ4/Kl56eAVLkA37ogCcvRJslUX7k='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -94,6 +94,15 @@ article strong{font-size:15px}
 #detail .linked button{display:block;margin-top:8px}
 .memo{white-space:pre-wrap}
 @media(max-width:540px){#ideas .filter{grid-template-columns:100%}#ideas article summary small{float:none;display:block;margin:4px 0 0 17px}}
+#ideas:has(#ideaForm) :is([data-act=new],.filter,article,#noMatch){display:none}
+#ideaForm{margin-top:16px;overflow-wrap:anywhere}
+#ideaForm h3{margin:0 0 8px}
+#ideaForm .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:0 14px}
+#ideaForm .fields>div{min-width:0}
+#ideaForm :is(input,textarea,select){margin:5px 0 12px;scroll-margin-bottom:95px}
+#ideaForm .actions{position:sticky;bottom:0;background:#fffffc;display:flex;gap:8px;padding:8px 0;border-top:1px solid #d8ded5}
+#ideaForm .actions .primary{flex:1}
+#ideaForm small{display:block;margin-bottom:12px}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
@@ -462,19 +471,19 @@ function editIdea(i={}){
  const field=(label,key,value,type='text',attrs='')=>'<div>'+label+'<input aria-label="'+label+'" name="'+key+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></div>'
  const dt=t=>t?wall(Date.parse(t)).replace(' ','T'):''
  const box=$('editor')
- box.innerHTML='<form id="ideaForm"><h3>'+(i.id?'Upravit návrh':'Nový nápad')+'</h3>'+
- field('Název *','title',i.title,'text','required maxlength="120"')+
- '<select aria-label="Seznam" name="list_id">'+board.lists.map(l=>'<option value="'+l.id+'" '+(l.id===activeList?'selected':'')+'>'+safe(l.name)+'</option>').join('')+'</select>'+
- '<textarea name="note" aria-label="Poznámka" maxlength="2000" rows="3" placeholder="Poznámka">'+safe(i.note)+'</textarea>'+
- field('Odkaz','link',i.link,'url','maxlength="2048" placeholder="https://"')+
+ box.innerHTML='<form id="ideaForm"><h3>'+(i.id?'Upravit nápad · '+safe(i.title):'Nový nápad')+'</h3>'+
+ '<small>'+(i.id?'Po uložení dostane druhý oznámení a změny bude potřeba znovu potvrdit.':'Stačí název. Druhému přijde oznámení o návrhu.')+'</small>'+
+ '<div class="fields">'+field('Název *','title',i.title,'text','required maxlength="120"')+
+ '<div>Seznam<select aria-label="Seznam" name="list_id">'+board.lists.map(l=>'<option value="'+l.id+'" '+(l.id===activeList?'selected':'')+'>'+safe(l.name)+'</option>').join('')+'</select></div></div>'+
+ 'Poznámka<textarea name="note" aria-label="Poznámka" maxlength="2000" rows="3">'+safe(i.note)+'</textarea>'+
+ '<div class="fields">'+field('Odkaz','link',i.link,'url','maxlength="2048" placeholder="https://"')+
  field('Místo','place',i.place,'text','maxlength="160"')+
  field('Od · Praha','starts_at',dt(i.starts_at),'datetime-local','step="900"')+
- field('Do · Praha','ends_at',dt(i.ends_at),'datetime-local','step="900"')+
- '<small>Stačí název. Odesláním souhlasíš s návrhem a druhému přijde oznámení. Po souhlasu obou se plán s časem a místem zapíše do kalendáře.</small>'+
- '<button class="primary">Odeslat návrh</button><button type="button" data-act="cancel">Zpět</button></form>'
- box.scrollIntoView({block:'nearest'})
+ field('Do · Praha','ends_at',dt(i.ends_at),'datetime-local','step="900"')+'</div>'+
+ '<div class="actions"><button type="submit" class="primary">'+(i.id?'Uložit změny':'Odeslat návrh')+'</button><button type="button" data-act="cancel">Zrušit</button></div></form>'
  const f=$('ideaForm')
- f.elements.title.focus()
+ f.elements.title.focus({preventScroll:true})
+ $('ideas').scrollIntoView({block:'start'})
  f.onsubmit=e=>{
   e.preventDefault()
   const d=Object.fromEntries(new FormData(f))
@@ -514,7 +523,12 @@ $('board').onclick=e=>{
  const a=b.dataset.act
  if(b.dataset.list){activeList=b.dataset.list;renderPlans();$('ideas').scrollIntoView({block:'nearest'});return}
  if(a==='seen')return changePlan(a,{ids:board.news.map(n=>n.id)})
- if(a==='cancel')return renderPlans()
+ if(a==='cancel'){
+  $('editor').replaceChildren()
+  $('notice').textContent=''
+  $('ideas').scrollIntoView({block:'nearest'})
+  return
+ }
  if(a==='new')return editIdea()
  const item=board.items.find(i=>i.id===b.closest('article')?.dataset.item)
  if(!item)return
