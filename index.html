@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UrKqrx3k669Vs6wcwCw6hD/5nOs1y9yeHSasgotNEJo='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nIEstM6wa1WJ5vE08REugIBQyyNRwNslIdt4acI+cfM='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -257,6 +257,7 @@ function stage(code){
  $('error').textContent=''
 }
 function logout(message=''){
+ forgetTab();deadline=0
  clearTimeout(expiry)
  const old=jwt
  jwt='';role='';slots=[];reset();draw()
@@ -281,16 +282,7 @@ $('signin').onsubmit=async e=>{
  try{
   const result=await post('/functions/v1/calendar-login',{name,code:verify?$('pin').value:undefined},'')
   if(!verify){stage(true);return}
-  jwt=result.access_token
-  const actual=await rpc('my_role')
-  if(actual!==name)throw Error()
-  role=title(actual)
-  reset();await calendar()
-  expiry=setTimeout(()=>logout('Platnost přihlášení vypršela.'),Math.max(1,result.expires_in-10)*1000)
-  $('pin').value='';$('login').close()
-  $('logout').textContent=role+' · Odhlásit'
-  $('tabs').hidden=false;showPlans(location.hash==='#plany')
-  draw()
+  await openSession(result.access_token,Date.now()+(result.expires_in-10)*1000,name)
  }catch(err){
   if(jwt)logout('Kalendář se nepodařilo načíst. Přihlas se znovu.')
   else $('error').textContent=err.status===429?'Počkej prosím pár minut.':err.status===401?'Kód je neplatný nebo vypršel.':'Spojení se nezdařilo. Zkus to znovu.'
@@ -463,7 +455,64 @@ $('showPlans').onclick=()=>{showPlans(true);save()}
 $('showCal').onclick=()=>{showPlans(false);save()}
 
 $('refresh').onclick=()=>save()
-logout()
+const tabKey='jr.tab.v1'
+let deadline=0
+function forgetTab(){
+ try{sessionStorage.removeItem(tabKey)}catch{}
+}
+function rememberTab(){
+ if(!jwt||!role||deadline<=Date.now())return
+ try{
+  sessionStorage.setItem(tabKey,JSON.stringify({token:jwt,deadline,selected,activeList,plans:!$('board').hidden}))
+ }catch{forgetTab()}
+}
+async function openSession(token,until,expected,view){
+ if(!token||!Number.isFinite(until)||until<=Date.now())throw Error()
+ jwt=token
+ deadline=until
+ const actual=await rpc('my_role')
+ if(!['daniel','gabriela'].includes(actual)||(expected&&expected!==actual)||jwt!==token)throw Error()
+ role=title(actual)
+ reset()
+ if(view&&/^\d{4}-\d{2}-\d{2}$/.test(view.selected)&&dateKey(day(view.selected))===view.selected){
+  selected=view.selected
+  month=day(selected)
+  month.setDate(1)
+  activeList=view.activeList||''
+ }
+ await calendar()
+ if(jwt!==token||Date.now()>=until)throw Error()
+ expiry=setTimeout(()=>logout('Platnost přihlášení vypršela.'),until-Date.now())
+ $('pin').value=''
+ $('login').close()
+ $('logout').textContent=role+' · Odhlásit'
+ $('tabs').hidden=false
+ showPlans(view?view.plans:location.hash==='#plany')
+ draw()
+ rememberTab()
+}
+async function start(){
+ let view
+ try{
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload')
+   view=JSON.parse(sessionStorage.getItem(tabKey))
+ }catch{}
+ if(!view||view.deadline<=Date.now())return logout()
+ busy=true
+ $('signin').inert=true
+ $('notice').textContent='Obnovuji přihlášení…'
+ try{
+  await openSession(view.token,view.deadline,null,view)
+  $('notice').textContent=''
+ }catch{logout('Přihlas se prosím znovu.')}
+ finally{busy=false;$('signin').inert=false}
+}
+window.addEventListener('pagehide',rememberTab)
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)rememberTab()
+ else if(jwt&&deadline<=Date.now())logout('Platnost přihlášení vypršela.')
+})
+start()
 window.addEventListener('pageshow',e=>{if(e.persisted)logout()})
 </script>
 </html>
