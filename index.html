@@ -64,8 +64,10 @@ article strong{font-size:15px}
 #logout{font-size:14px}
 .days button.active:hover:enabled{background:#1b6057}
 @media(max-width:440px){header .logo{font-size:21px}#logout{font-size:12px;padding:8px}.days i{top:-3px}}
-#board{display:grid;grid-template-columns:1fr 2fr;gap:24px;width:min(1040px,92%);margin:28px auto}
+#board{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;width:min(760px,92%);margin:28px auto}
 #board section{min-width:0;overflow-wrap:anywhere}
+#board section:first-child>.options{flex-direction:column;gap:4px}
+#board button[data-list]{text-align:left;margin:2px 0}
 #board button{max-width:100%;margin:4px 0}
 #board textarea{border:1px solid #d8ded5;width:100%;padding:12px;border-radius:14px;font:inherit;resize:vertical;margin:14px 0}
 #board select{width:100%}
@@ -75,7 +77,7 @@ article strong{font-size:15px}
 #board a{color:var(--accent)}
 #tabs{text-align:center;margin:14px auto}
 #tabs button{margin:3px}
-@media(max-width:760px){#board{grid-template-columns:100%;gap:14px}}
+@media(max-width:760px){#board{gap:14px}}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
