@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2/dlE2Nr6E3Wov3xlrMI+utGy8NSXXGVxJXETXMIdmo='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UrKqrx3k669Vs6wcwCw6hD/5nOs1y9yeHSasgotNEJo='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -64,10 +64,22 @@ article strong{font-size:15px}
 #logout{font-size:14px}
 .days button.active:hover:enabled{background:#1b6057}
 @media(max-width:440px){header .logo{font-size:21px}#logout{font-size:12px;padding:8px}.days i{top:-3px}}
+#board{display:grid;grid-template-columns:1fr 2fr;gap:24px;width:min(1040px,92%);margin:28px auto}
+#board section{min-width:0;overflow-wrap:anywhere}
+#board button{max-width:100%;margin:4px 0}
+#board textarea{border:1px solid #d8ded5;width:100%;padding:12px;border-radius:14px;font:inherit;resize:vertical;margin:14px 0}
+#board select{width:100%}
+#board details,#board article{margin-top:20px}
+#board summary{cursor:pointer;margin-bottom:12px}
+#board .memo{white-space:pre-wrap}
+#board a{color:var(--accent)}
+#tabs{text-align:center;margin:14px auto}
+#tabs button{margin:3px}
+@media(max-width:760px){#board{grid-template-columns:100%;gap:14px}}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
-<div style="text-align:center;margin-top:12px"><button hidden id="refresh">↻ Obnovit kalendář</button></div><p id="notice" role="status"></p>
-<main>
+<div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
+<div hidden id="board"></div><main>
 <section>
 <nav><h1 id="month"></h1><div><button id="prev" aria-label="Předchozí měsíc">←</button> <button id="next" aria-label="Další měsíc">→</button></div></nav>
 <div class="days" id="grid"></div>
@@ -248,7 +260,7 @@ function logout(message=''){
  clearTimeout(expiry)
  const old=jwt
  jwt='';role='';slots=[];reset();draw()
- $('refresh').hidden=true;$('notice').textContent=''
+ board=null;activeList='';$('board').replaceChildren();$('newsCount').textContent='';showPlans(false);$('tabs').hidden=true;$('notice').textContent=''
  $('logout').textContent='Přihlásit se'
  $('signin').reset();stage(false)
  $('error').textContent=message
@@ -277,7 +289,7 @@ $('signin').onsubmit=async e=>{
   expiry=setTimeout(()=>logout('Platnost přihlášení vypršela.'),Math.max(1,result.expires_in-10)*1000)
   $('pin').value='';$('login').close()
   $('logout').textContent=role+' · Odhlásit'
-  $('refresh').hidden=false
+  $('tabs').hidden=false;showPlans(location.hash==='#plany')
   draw()
  }catch(err){
   if(jwt)logout('Kalendář se nepodařilo načíst. Přihlas se znovu.')
@@ -298,8 +310,15 @@ function utc(date,time){
 }
 async function calendar(){
  const next=new Date(month);next.setMonth(next.getMonth()+1)
- const data=await rpc('calendar_v2',{p_from:utc(dateKey(month),'00:00'),p_to:utc(dateKey(next),'00:00')})
- if(!jwt)return
+ const session=jwt
+ const [data,plans]=await Promise.all([rpc('calendar_v2',{p_from:utc(dateKey(month),'00:00'),p_to:utc(dateKey(next),'00:00')}),rpc('plans',{action:'read',data:{}}).catch(()=>null)])
+ if(!jwt||session!==jwt)return
+ board=plans
+ renderPlans()
+ for(const i of plans?.items||[]){
+  if(i.state==='scheduled')data.push({...i,booked:true,activities:['Jiné'],activity_other:i.title,location:'Jiné',location_other:i.place})
+ }
+ data.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))
  slots=data.map(s=>{
   const [date,start]=wall(s.starts_at).split(' '),[endDate,end]=wall(s.ends_at).split(' ')
   const allowed=s.allowed_activities===null?catalog:catalog.filter(v=>Array.isArray(s.allowed_activities)&&s.allowed_activities.includes(v))
@@ -309,7 +328,7 @@ async function calendar(){
 async function save(q={}){
  if(busy||!jwt)return
  busy=true
- document.querySelectorAll('header,main,#refresh').forEach(el=>el.inert=true)
+ document.querySelectorAll('header,main,#tabs,#board').forEach(el=>el.inert=true)
  const msg=$('notice')
  msg.textContent='Chvilku prosím…'
  let saved=false
@@ -332,10 +351,117 @@ async function save(q={}){
   msg.textContent=saved?'Uloženo. Obnov kalendář.':'Nepodařilo se ověřit stav. Obnov kalendář.'
  }finally{
   busy=false
-  document.querySelectorAll('header,main,#refresh').forEach(el=>el.inert=false)
+  document.querySelectorAll('header,main,#tabs,#board').forEach(el=>el.inert=false)
   if(msg.textContent)msg.scrollIntoView({block:'nearest'})
  }
 }
+let board=null,activeList='',writing=false
+const safe=v=>escapeText(String(v??'')).replaceAll('"','&quot;').replaceAll("'",'&#39;')
+function showPlans(on){
+ $('board').hidden=!on
+ document.querySelector('main').hidden=on
+ $('showPlans').classList.toggle('chosen',on)
+ $('showCal').classList.toggle('chosen',!on)
+ if(on)renderPlans()
+}
+function renderPlans(){
+ const pane=$('board')
+ if(!board){$('newsCount').textContent=' · nedostupné';pane.textContent='Plány se nepodařilo načíst. Zkus Obnovit.';return}
+ const {lists,items,news}=board
+ const unread=news.filter(n=>!n.seen)
+ $('newsCount').textContent=unread.length?' ('+unread.length+')':''
+ if(!lists.some(l=>l.id===activeList))activeList=lists[0]?.id||''
+ const list=lists.find(l=>l.id===activeList)
+ const buttons=lists.map(l=>'<button data-list="'+l.id+'" class="'+(l===list?'chosen':'')+'">'+safe(l.name)+'</button>').join('')
+ const cards=items.filter(i=>i.list_id===activeList).map(i=>{
+  const mine=i[role.toLowerCase()]
+  const planned=i.state==='scheduled',past=planned&&Date.parse(i.starts_at)<=Date.now()
+  const status=planned?(past?'V kalendáři':'Naplánováno'):i.state==='archived'?'V archivu':i.state==='declined'?'Odmítnuto':
+   i.daniel&&i.gabriela?'Oba máte zájem · doplňte čas a místo':mine?'Čeká na druhého':'Čeká na tebe'
+  const stamp=t=>t?new Date(t).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'}):'…'
+  return '<article data-item="'+i.id+'"><small>'+status+'</small><h3>'+safe(i.title)+'</h3>'+
+   (i.starts_at||i.ends_at?'<p>'+stamp(i.starts_at)+' – '+stamp(i.ends_at)+'</p>':'')+
+   (i.place?'<p>'+safe(i.place)+'</p>':'')+(i.note?'<p class="memo">'+safe(i.note)+'</p>':'')+
+   (/^https?:\/\//.test(i.link)?'<a href="'+safe(i.link)+'" rel="noopener noreferrer" target="_blank">Detail aktivity ↗</a>':'')+
+   '<p><small>'+(i.daniel?'✓ ':'○ ')+'Daniel　'+(i.gabriela?'✓ ':'○ ')+'Gabriela</small></p><div class="options">'+
+   (!mine&&i.state==='open'?'<button class="chosen" data-act="accept">Souhlasím</button><button data-act="decline">Nemám zájem</button>':'')+
+   (!past?'<button data-act="edit">'+(i.state==='open'||planned?'Upravit návrh':'Navrhnout znovu')+'</button>':'')+
+   (!planned&&i.state!=='archived'?'<button data-act="archive">Archivovat</button>':'')+'</div></article>'
+ }).join('')
+ pane.innerHTML='<section><h2>Naše plány</h2><p>Společné seznamy</p><div class="options">'+buttons+'</div>'+
+ '<form id="newList"><input aria-label="Název seznamu" name="name" required maxlength="60" placeholder="Třeba 🎭 Kultura"><button>+ Vytvořit seznam</button></form>'+
+ '<details><summary>Oznámení · '+unread.length+' nových</summary>'+(unread.length?'<button data-act="seen">Označit jako přečtené</button>':'')+
+ news.map(n=>'<p>'+(n.seen?'':'● ')+safe(n.message)+'</p>').join('')+'</details></section>'+
+ '<section id="ideas">'+(list?'<h2>'+safe(list.name)+'</h2><button class="primary" data-act="new">+ Přidat nápad</button><div id="editor"></div>'+(cards||'<p>Zatím tu žádný nápad není.</p>'):'<h3>Začněte prvním seznamem</h3><p>Stačí název. Potom můžete oba přidávat nápady.</p>')+'</section>'
+}
+function editIdea(i={}){
+ const field=(label,key,value,type='text',attrs='')=>'<div>'+label+'<input aria-label="'+label+'" name="'+key+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></div>'
+ const dt=t=>t?wall(Date.parse(t)).replace(' ','T'):''
+ const box=$('editor')
+ box.innerHTML='<form id="ideaForm"><h3>'+(i.id?'Upravit návrh':'Nový nápad')+'</h3>'+
+ field('Název *','title',i.title,'text','required maxlength="120"')+
+ '<select aria-label="Seznam" name="list_id">'+board.lists.map(l=>'<option value="'+l.id+'" '+(l.id===activeList?'selected':'')+'>'+safe(l.name)+'</option>').join('')+'</select>'+
+ '<textarea name="note" aria-label="Poznámka" maxlength="2000" rows="3" placeholder="Poznámka">'+safe(i.note)+'</textarea>'+
+ field('Odkaz','link',i.link,'url','maxlength="2048" placeholder="https://"')+
+ field('Místo','place',i.place,'text','maxlength="160"')+
+ field('Od · Praha','starts_at',dt(i.starts_at),'datetime-local','step="900"')+
+ field('Do · Praha','ends_at',dt(i.ends_at),'datetime-local','step="900"')+
+ '<small>Stačí název. Odesláním souhlasíš s návrhem a druhému přijde oznámení. Po souhlasu obou se plán s časem a místem zapíše do kalendáře.</small>'+
+ '<button class="primary">Odeslat návrh</button><button type="button" data-act="cancel">Zpět</button></form>'
+ box.scrollIntoView({block:'nearest'})
+ const f=$('ideaForm')
+ f.elements.title.focus()
+ f.onsubmit=e=>{
+  e.preventDefault()
+  const d=Object.fromEntries(new FormData(f))
+  if(!d.title.trim())return planError('Napiš název.')
+  if(d.link&&!/^https?:\/\//.test(d.link))return planError('Odkaz musí začínat https:// nebo http://.')
+  try{for(const k of ['starts_at','ends_at'])d[k]=d[k]?utc(...d[k].split('T')):null}
+  catch(err){return planError(err.reason)}
+  if(d.starts_at&&d.ends_at&&d.starts_at>=d.ends_at)return planError('Konec musí být po začátku.')
+  if(i.state==='scheduled'&&!confirm('Původní událost zmizí ze společného kalendáře. Původní volno se neobnoví. V Apple Kalendáři ji smažte ručně. Odeslat nový návrh?'))return
+  changePlan(i.id?'edit':'new',{...d,id:i.id,rev:i.rev})
+ }
+}
+function planError(msg){$('notice').textContent=msg;$('notice').scrollIntoView({block:'nearest'})}
+async function changePlan(action,data){
+ if(writing||!jwt)return
+ const session=jwt
+ writing=true;$('board').inert=true
+ try{
+  const result=await rpc('plans',{action,data})
+  if(session!==jwt)return
+  board=result
+  activeList=result.selected||activeList
+  renderPlans()
+  planError('Uloženo.')
+ }catch(err){
+  if(err.status===401)return logout()
+  planError(err.reason||'Uložení se nepodařilo ověřit. Obnov seznam.')
+ }finally{writing=false;$('board').inert=false}
+}
+$('board').onsubmit=e=>{
+ e.preventDefault()
+ if(e.target.id==='newList')changePlan('list',{name:e.target.elements.name.value})
+}
+$('board').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b||writing)return
+ const a=b.dataset.act
+ if(b.dataset.list){activeList=b.dataset.list;renderPlans();$('ideas').scrollIntoView({block:'nearest'});return}
+ if(a==='seen')return changePlan(a,{ids:board.news.map(n=>n.id)})
+ if(a==='cancel')return renderPlans()
+ if(a==='new')return editIdea()
+ const item=board.items.find(i=>i.id===b.closest('article')?.dataset.item)
+ if(!item)return
+ if(a==='edit')return editIdea(item)
+ if(a==='accept'&&item.starts_at&&item.ends_at&&item.place&&!confirm('Potvrdit plán a zapsat do kalendáře?'))return
+ if(a==='archive'&&!confirm('Přesunout do společného archivu?'))return
+ changePlan(a,{id:item.id,rev:item.rev})
+}
+$('showPlans').onclick=()=>{showPlans(true);save()}
+$('showCal').onclick=()=>{showPlans(false);save()}
+
 $('refresh').onclick=()=>save()
 logout()
 window.addEventListener('pageshow',e=>{if(e.persisted)logout()})
