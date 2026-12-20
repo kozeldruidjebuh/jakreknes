@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nIEstM6wa1WJ5vE08REugIBQyyNRwNslIdt4acI+cfM='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-omucTZA9QdgEjs3wj71UhJrqnVBUz/KWE6pS/CNn/hE='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -452,7 +452,10 @@ $('board').onclick=e=>{
  changePlan(a,{id:item.id,rev:item.rev})
 }
 $('showPlans').onclick=()=>{showPlans(true);save()}
-$('showCal').onclick=()=>{showPlans(false);save()}
+$('showCal').onclick=()=>{
+ if(location.hash==='#plany')history.replaceState(null,'',location.pathname+location.search)
+ showPlans(false);save()
+}
 
 $('refresh').onclick=()=>save()
 const tabKey='jr.tab.v1'
@@ -487,15 +490,14 @@ async function openSession(token,until,expected,view){
  $('login').close()
  $('logout').textContent=role+' · Odhlásit'
  $('tabs').hidden=false
- showPlans(view?view.plans:location.hash==='#plany')
+ showPlans(location.hash==='#plany'||Boolean(view?.plans))
  draw()
  rememberTab()
 }
 async function start(){
  let view
  try{
-  if(performance.getEntriesByType('navigation')[0]?.type==='reload')
-   view=JSON.parse(sessionStorage.getItem(tabKey))
+  view=JSON.parse(sessionStorage.getItem(tabKey))
  }catch{}
  if(!view||view.deadline<=Date.now())return logout()
  busy=true
