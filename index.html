@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>Jak řekneš · Kalendář</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-weH7MH1s0mee/dQtxhfMQ2bbEFtZ5DvzaXC3JdU1mHA='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gNI+lN5j55VsmWICFOhsD7bL2+lDRV8j5yHJr4f0hiM='; style-src 'unsafe-inline'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <style>*{box-sizing:border-box}
 body{margin:0;color:#203333;background:#f6f5ee;font:16px/1.5 system-ui,sans-serif;--accent:#1b6057}
 header,main{width:min(1040px,92%);margin:auto}
@@ -78,6 +78,22 @@ article strong{font-size:15px}
 #tabs{text-align:center;margin:14px auto}
 #tabs button{margin:3px}
 @media(max-width:760px){#board{gap:14px}}
+#ideas article{margin:0;padding:0}
+#ideas article details,#ideas article summary{margin:0}
+#ideas article summary{padding:12px 0;cursor:pointer}
+#ideas article summary small{float:right;margin-left:10px;font-size:13px}
+#ideas article summary time{font-size:13px;margin-left:8px;color:#567069}
+#ideas article summary:hover{color:var(--accent)}
+#ideas article .options{padding-bottom:10px}
+#ideas article p{margin:6px 0}
+#ideas .filter{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:12px 0}
+#ideas .filter input{margin:0}
+#detail .linked{margin:12px 0 0}
+.linked summary{cursor:pointer;color:var(--accent);font-weight:600}
+#detail select[name=extra]{width:100%;margin:10px 0}
+#detail .linked button{display:block;margin-top:8px}
+.memo{white-space:pre-wrap}
+@media(max-width:540px){#ideas .filter{grid-template-columns:100%}#ideas article summary small{float:none;display:block;margin:4px 0 0 17px}}
 </style>
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
@@ -175,6 +191,44 @@ function options(type,items){
  if(type==='offer')return '<div class="options">'+items.map(v=>'<label><input type="checkbox" name="offer" value="'+v+'">'+v+'</label>').join('')+'</div>'
  return '<div class="options">'+items.map(v=>'<label><input type="'+(type==='place'?'radio':'checkbox')+'" name="'+type+'" value="'+v+'">'+v+'</label>').join('')+'</div><input hidden maxlength="100" id="'+type+'Other" placeholder="'+(type==='place'?'Kde?':'Co podnikneme?')+'">'
 }
+const plain=t=>t.toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'')
+function pickPlan(existing=[]){
+ const items=board?.items.filter(i=>i.state==='open'&&!existing.some(x=>x.idea_id===i.id))||[]
+ if(!items.length)return '<p>V Našich plánech teď není další otevřený nápad.</p>'
+ return '<select aria-label="Plán ze seznamu" name="extra"><option value="">Bez plánu</option>'+board.lists.map(l=>{
+  const choices=items.filter(i=>i.list_id===l.id)
+  return choices.length?'<optgroup label="'+safe(l.name)+'">'+choices.map(i=>'<option value="'+i.id+'">'+safe(i.title)+'</option>').join('')+'</optgroup>':''
+ }).join('')+'</select>'
+}
+function linked(s,admin){
+ if(s.event||!s.extras)return ''
+ const editable=(s.booked||admin)&&s.future
+ const links=s.extras.map(x=>'<details class="linked"><summary>'+(s.booked?'Plán':'Návrh')+' · '+safe(x.title)+'</summary>'+
+ (x.place?'<p>'+safe(x.place)+'</p>':'')+(x.note?'<p class="memo">'+safe(x.note)+'</p>':'')+
+ (/^https?:\/\//.test(x.link)?'<a target="_blank" rel="noopener noreferrer" href="'+safe(x.link)+'">Detail aktivity ↗</a>':'')+
+ (editable?'<p><button data-unlink="'+x.id+'" data-slot="'+s.id+'">Odpojit plán</button></p>':'')+'</details>').join('')
+ if(!editable)return links
+ const picker=pickPlan(s.extras)
+ return links+'<details class="linked"><summary>＋ '+(s.booked?'Doplnit plán':'Navrhnout plán')+'</summary><form data-link="'+s.id+'">'+picker+
+ (picker.startsWith('<select')?'<small>Připojí se kopie nápadu. Čas a místo termínu zůstanou stejné.</small><button>Připojit</button>':'')+'</form></details>'
+}
+function bindLinks(box,list){
+ box.querySelectorAll('[data-link]').forEach(f=>f.onsubmit=e=>{
+  e.preventDefault()
+  const s=list.find(t=>t.id===f.dataset.link)
+  const i=board.items.find(t=>t.id===f.elements.extra.value)
+  if(!i)return warn('Vyber plán ze seznamu.')
+  save({action:'attach',id:s.id,choices:{p_booked:s.booked,p_idea:i.id,p_rev:i.rev}})
+ })
+ box.querySelectorAll('[data-unlink]').forEach(b=>b.onclick=()=>{
+  const s=list.find(t=>t.id===b.dataset.slot)
+  if(confirm('Odpojit pouze plán? Termín i původní nápad zůstanou.'))save({action:'detach',id:s.id,choices:{p_booked:s.booked,p_attachment:b.dataset.unlink}})
+ })
+}
+function proposals(s){
+ if(!s.extras?.length)return ''
+ return '<h3>Gabrieliny návrhy · volitelné</h3><div class="options">'+s.extras.map(x=>'<label><input type="checkbox" name="proposal" value="'+x.id+'">'+safe(x.title)+'</label>').join('')+'</div>'
+}
 function detail(){
  const box=$('detail')
  const list=slots.filter(s=>covers(s,selected))
@@ -187,10 +241,11 @@ function detail(){
   else if(!admin&&!s.allowed.length)h+='</div>Aktivity se nepodařilo načíst.'
   else h+='<button data-id="'+s.id+'">'+(admin?'Odebrat':'Vybrat')+'</button></div>'
   if(!s.plan)h+='<small>'+s.allowed.join(' · ')+'</small>'
-  h+='</article>'
+  h+=linked(s,admin)+'</article>'
  }
- if(admin&&selected>=dateKey(now()))h+='<form id="add"><h3>Přidat volný čas</h3>' +interval()+'<h3>Co chceš nabídnout?</h3>'+options('offer',catalog)+'<button class="primary">Přidat termín</button></form>'
+ if(admin&&selected>=dateKey(now()))h+='<form id="add"><h3>Přidat volný čas</h3>' +interval()+'<h3>Co chceš nabídnout?</h3>'+options('offer',catalog)+(board&&extrasReady?'<h3>Návrh z plánů · volitelné</h3>'+pickPlan():'')+'<button class="primary">Přidat termín</button></form>'
  box.innerHTML=h+'<div id="booking"></div><p role="alert" id="warning"></p>'
+ bindLinks(box,list)
  if($('add')){
   $('overnight').onclick=()=>{
    const form=$('add').elements
@@ -203,7 +258,8 @@ function detail(){
    const offered=data.getAll('offer')
    if(!offered.length)return warn('Vyber alespoň jednu aktivitu.')
    const range=readInterval(data)
-   if(range)save({action:'add',...range,choices:{p_allowed_activities:offered}})
+   const idea=board?.items.find(i=>i.id===data.get('extra'))
+   if(range)save({action:idea?'offer':'add',...range,choices:{p_allowed_activities:offered,...(idea?{p_idea:idea.id,p_rev:idea.rev}:{})}})
   }
  }
  box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{
@@ -211,7 +267,7 @@ function detail(){
   if(admin){if(confirm('Odebrat celý tento volný interval?'))save({action:'remove',id});return}
   box.querySelectorAll('[data-id]').forEach(el=>el.classList.toggle('chosen',el===b))
   const s=list.find(t=>t.id===id)
-  $('booking').innerHTML='<form id="book"><h3>Od kdy do kdy?</h3>'+interval(s)+'<h3>Co podnikneme?</h3>'+options('activity',s.allowed)+'<h3>Kde?</h3>'+options('place',['Vršovice','Braník','Jiné'])+'<button class="primary">Závazně rezervovat</button></form>'
+  $('booking').innerHTML='<form id="book"><h3>Od kdy do kdy?</h3>'+interval(s)+'<h3>Co podnikneme?</h3>'+options('activity',s.allowed)+proposals(s)+'<h3>Kde?</h3>'+options('place',['Vršovice','Braník','Jiné'])+'<button class="primary">Závazně rezervovat</button></form>'
   $('book').onchange=()=>{
    for(const type of ['place','activity']){
     const field=$(type+'Other')
@@ -228,7 +284,8 @@ function detail(){
    const activities=values('activity'),place=values('place')[0]
    if(!activities.length||activities.includes('')||!place)return warn('Vyplň aktivity i místo.')
    const range=readInterval(data,s)
-   if(range&&confirm('Závazně rezervovat termín? Rezervaci nelze zrušit.'))save({action:'book',id,...range,choices:{
+   if(range&&confirm('Závazně rezervovat termín? Rezervaci nelze zrušit.'))save({action:s.extras?.length?'choose':'book',id,...range,choices:{
+    ...(s.extras?.length?{p_selected:data.getAll('proposal')}:{}),
     p_activities:data.getAll('activity'),p_location:data.get('place'),
     p_activity_other:$('activityOther').value.trim()||null,p_location_other:$('placeOther').value.trim()||null
    }})
@@ -302,11 +359,14 @@ function utc(date,time){
  if(candidates.length!==1)throw {reason:'Kvůli změně času vyber jinou hodinu.'}
  return new Date(candidates[0]).toISOString()
 }
+let extrasReady=false
 async function calendar(){
  const next=new Date(month);next.setMonth(next.getMonth()+1)
  const session=jwt
- const [data,plans]=await Promise.all([rpc('calendar_v2',{p_from:utc(dateKey(month),'00:00'),p_to:utc(dateKey(next),'00:00')}),rpc('plans',{action:'read',data:{}}).catch(()=>null)])
+ const span={p_from:utc(dateKey(month),'00:00'),p_to:utc(dateKey(next),'00:00')}
+ const [data,extras,plans]=await Promise.all([rpc('calendar_v2',span),rpc('slot_ideas',span).catch(()=>null),rpc('plans',{action:'read',data:{}}).catch(()=>null)])
  if(!jwt||session!==jwt)return
+ extrasReady=Array.isArray(extras)
  board=plans
  renderPlans()
  for(const i of plans?.items||[]){
@@ -316,7 +376,7 @@ async function calendar(){
  slots=data.map(s=>{
   const [date,start]=wall(s.starts_at).split(' '),[endDate,end]=wall(s.ends_at).split(' ')
   const allowed=s.allowed_activities===null?catalog:catalog.filter(v=>Array.isArray(s.allowed_activities)&&s.allowed_activities.includes(v))
-  return {id:s.id,allowed,date,start,endDate,end,plan:s.booked?s.activities.map(v=>v==='Jiné'?s.activity_other:v).join(', '):'',place:s.location==='Jiné'?s.location_other:s.location}
+  return {id:s.id,booked:s.booked,event:s.state==='scheduled',future:Date.parse(s.ends_at)>Date.now(),extras:extrasReady?extras.filter(x=>x.slot_id===s.id):null,allowed,date,start,endDate,end,plan:s.booked?s.activities.map(v=>v==='Jiné'?s.activity_other:v).join(', '):'',place:s.location==='Jiné'?s.location_other:s.location}
  })
 }
 async function save(q={}){
@@ -328,7 +388,7 @@ async function save(q={}){
  let saved=false
  try{
   if(q.action){
-   const args=q.action==='remove'?{}:{p_start:utc(q.date,q.start),p_end:utc(q.endDate,q.end)}
+   const args=['remove','attach','detach'].includes(q.action)?{}:{p_start:utc(q.date,q.start),p_end:utc(q.endDate,q.end)}
    if(q.id)args.p_slot_id=q.id
    if(q.choices)Object.assign(args,q.choices)
    await rpc(q.action+'_slot',args)
@@ -336,7 +396,7 @@ async function save(q={}){
   }
   await calendar()
   draw()
-  msg.textContent=q.action==='book'?'Rezervace je potvrzená.':saved?'Uloženo.':''
+  msg.textContent=['book','choose'].includes(q.action)?'Rezervace je potvrzená.':saved?'Uloženo.':''
  }catch(err){
   if(err.status===401)return logout('Přihlas se prosím znovu.')
   if(err.reason){msg.textContent='';warn(err.reason);$('warning').scrollIntoView({block:'nearest'});return}
@@ -373,20 +433,30 @@ function renderPlans(){
   const status=planned?(past?'V kalendáři':'Naplánováno'):i.state==='archived'?'V archivu':i.state==='declined'?'Odmítnuto':
    i.daniel&&i.gabriela?'Oba máte zájem · doplňte čas a místo':mine?'Čeká na druhého':'Čeká na tebe'
   const stamp=t=>t?new Date(t).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',dateStyle:'medium',timeStyle:'short'}):'…'
-  return '<article data-item="'+i.id+'"><small>'+status+'</small><h3>'+safe(i.title)+'</h3>'+
+  const group=i.state==='open'?(i.daniel&&i.gabriela?'both':mine?'waiting':'mine'):i.state
+  return '<article data-group="'+group+'" data-item="'+i.id+'"><details><summary><strong>'+safe(i.title)+'</strong>'+(i.starts_at?'<time>'+stamp(i.starts_at)+'</time>':'')+'<small>'+status+'</small></summary>'+
    (i.starts_at||i.ends_at?'<p>'+stamp(i.starts_at)+' – '+stamp(i.ends_at)+'</p>':'')+
    (i.place?'<p>'+safe(i.place)+'</p>':'')+(i.note?'<p class="memo">'+safe(i.note)+'</p>':'')+
    (/^https?:\/\//.test(i.link)?'<a href="'+safe(i.link)+'" rel="noopener noreferrer" target="_blank">Detail aktivity ↗</a>':'')+
    '<p><small>'+(i.daniel?'✓ ':'○ ')+'Daniel　'+(i.gabriela?'✓ ':'○ ')+'Gabriela</small></p><div class="options">'+
    (!mine&&i.state==='open'?'<button class="chosen" data-act="accept">Souhlasím</button><button data-act="decline">Nemám zájem</button>':'')+
    (!past?'<button data-act="edit">'+(i.state==='open'||planned?'Upravit návrh':'Navrhnout znovu')+'</button>':'')+
-   (!planned&&i.state!=='archived'?'<button data-act="archive">Archivovat</button>':'')+'</div></article>'
+   (!planned&&i.state!=='archived'?'<button data-act="archive">Archivovat</button>':'')+'</div></details></article>'
  }).join('')
  pane.innerHTML='<section><h2>Naše plány</h2><p>Společné seznamy</p><div class="options">'+buttons+'</div>'+
  '<form id="newList"><input aria-label="Název seznamu" name="name" required maxlength="60" placeholder="Třeba 🎭 Kultura"><button>+ Vytvořit seznam</button></form>'+
  '<details><summary>Oznámení · '+unread.length+' nových</summary>'+(unread.length?'<button data-act="seen">Označit jako přečtené</button>':'')+
  news.map(n=>'<p>'+(n.seen?'':'● ')+safe(n.message)+'</p>').join('')+'</details></section>'+
- '<section id="ideas">'+(list?'<h2>'+safe(list.name)+'</h2><button class="primary" data-act="new">+ Přidat nápad</button><div id="editor"></div>'+(cards||'<p>Zatím tu žádný nápad není.</p>'):'<h3>Začněte prvním seznamem</h3><p>Stačí název. Potom můžete oba přidávat nápady.</p>')+'</section>'
+ '<section id="ideas">'+(list?'<h2>'+safe(list.name)+'</h2><button class="primary" data-act="new">+ Přidat nápad</button><div id="editor"></div>'+(cards?'<div class="filter"><input type="search" id="findIdea" placeholder="Hledat v seznamu…" aria-label="Hledat v seznamu"><select id="ideaState" aria-label="Stav"><option value="">Všechny stavy</option><option value="mine">Čeká na tebe</option><option value="waiting">Čeká na druhého</option><option value="both">Oba máte zájem</option><option value="scheduled">V kalendáři</option><option value="archived">Archiv</option><option value="declined">Odmítnuto</option></select></div><p hidden id="noMatch">Nic nenalezeno.</p>':'')+(cards||'<p>Zatím tu žádný nápad není.</p>'):'<h3>Začněte prvním seznamem</h3><p>Stačí název. Potom můžete oba přidávat nápady.</p>')+'</section>'
+ if($('findIdea')){
+  const rows=[...$('ideas').querySelectorAll('article')]
+  const search=new Map(items.map(i=>[i.id,plain([i.title,i.note,i.place,i.link].join(' '))]))
+  $('findIdea').oninput=$('ideaState').onchange=()=>{
+   const q=plain($('findIdea').value.trim()),state=$('ideaState').value
+   for(const row of rows)row.hidden=!!(state&&row.dataset.group!==state)||!search.get(row.dataset.item).includes(q)
+   $('noMatch').hidden=rows.some(r=>!r.hidden)
+  }
+ }
 }
 function editIdea(i={}){
  const field=(label,key,value,type='text',attrs='')=>'<div>'+label+'<input aria-label="'+label+'" name="'+key+'" type="'+type+'" value="'+safe(value)+'" '+attrs+'></div>'
