@@ -1,0 +1,520 @@
+import { $, title, escapeText, safe } from './ui.js';
+import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
+export function createCalendar(auth, planView) {
+  const { logout, rpc } = auth;
+  let slots = [],
+    selected,
+    month,
+    busy = false;
+  function reset() {
+    selected = dateKey(now());
+    month = day(selected);
+    month.setDate(1);
+  }
+  function draw() {
+    $('month').textContent = title(fmt(month, { month: 'long', year: 'numeric' }));
+    const d = new Date(month);
+    let html = 'Po Út St Čt Pá So Ne'
+      .split(' ')
+      .map((s) => '<span>' + s + '</span>')
+      .join('');
+    html += '<div></div>'.repeat((d.getDay() + 6) % 7);
+    const today = dateKey(now());
+    while (d.getMonth() === month.getMonth()) {
+      const key = dateKey(d),
+        list = slots.filter((s) => covers(s, key));
+      const free = list.some((s) => !s.plan),
+        booked = list.some((s) => s.plan);
+      html +=
+        '<button data-day="' +
+        key +
+        '" class="' +
+        (free ? 'free ' : '') +
+        (today === key ? 'today ' : '') +
+        (key === selected ? 'active' : '') +
+        '">' +
+        d.getDate() +
+        '<i>' +
+        (free ? '☨' : '') +
+        (booked ? '✓' : '') +
+        '</i></button>';
+      d.setDate(d.getDate() + 1);
+    }
+    $('grid').innerHTML = html;
+    detail();
+  }
+  $('grid').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b) {
+      selected = b.dataset.day;
+      draw();
+      if (innerWidth <= 760) $('detail').scrollIntoView({ block: 'nearest' });
+    }
+  };
+  function move(n) {
+    month.setMonth(month.getMonth() + n);
+    selected = dateKey(month);
+    save();
+  }
+  $('next').onclick = () => move(1);
+  $('prev').onclick = () => move(-1);
+  const times = Array.from(
+    { length: 97 },
+    (_, i) => pad(Math.floor(i / 4)) + ':' + pad((i % 4) * 15),
+  );
+  function covers(s, k) {
+    return (
+      (s.plan || s.endDate + s.end > wall(Date.now()).replace(' ', '')) &&
+      s.date <= k &&
+      (s.endDate > k || (s.endDate === k && s.end !== '00:00'))
+    );
+  }
+  function rangeText(s) {
+    const stamp = (k) => fmt(day(k), { day: 'numeric', month: 'numeric', year: 'numeric' });
+    return s.date === s.endDate
+      ? s.start + ' – ' + s.end
+      : stamp(s.date) + ' ' + s.start + ' –<br>' + stamp(s.endDate) + ' ' + s.end;
+  }
+  function interval(s) {
+    const admin = !s;
+    const first = admin ? selected : s.date;
+    const last = admin ? selected : s.endDate;
+    function field(name, key, value) {
+      const fixed = admin && name === 'Od';
+      return (
+        '<div class="row"><small>' +
+        name +
+        '</small><input type="date" required aria-label="Datum ' +
+        name +
+        '" name="date' +
+        name +
+        '" min="' +
+        first +
+        '" ' +
+        (admin ? '' : 'max="' + last + '"') +
+        ' value="' +
+        key +
+        '" ' +
+        (fixed ? 'readonly' : '') +
+        '><select name="' +
+        name +
+        '" aria-label="' +
+        name +
+        '">' +
+        times
+          .filter((t) => name === 'Do' || t !== '24:00')
+          .map((t) => '<option ' + (value === t ? 'selected' : '') + '>' + t + '</option>')
+          .join('') +
+        '</select></div>'
+      );
+    }
+    return (
+      field('Od', first, admin ? '18:00' : s.start) +
+      field('Do', last, admin ? '21:00' : s.end) +
+      (admin ? '<button type="button" id="overnight">Do dalšího dne</button>' : '')
+    );
+  }
+  function readInterval(data, s) {
+    const date = data.get('dateOd'),
+      endDate = data.get('dateDo'),
+      start = data.get('Od'),
+      end = data.get('Do');
+    const a = date + start,
+      b = end === '24:00' ? tomorrow(endDate) + '00:00' : endDate + end;
+    if (a >= b) return warn('Konec musí být později než začátek.');
+    if (s && (a < s.date + s.start || b > s.endDate + s.end))
+      return warn('Vyber čas v nabízeném intervalu.');
+    if (!s && slots.some((t) => t.date + t.start < b && t.endDate + t.end > a))
+      return warn('Termíny se překrývají.');
+    return { date, endDate, start, end };
+  }
+  const catalog = ['Chill', 'Film', 'Jídlo', 'Přespání', 'Sex', 'Jiné'];
+  function options(type, items) {
+    if (type === 'offer')
+      return (
+        '<div class="options">' +
+        items
+          .map(
+            (v) => '<label><input type="checkbox" name="offer" value="' + v + '">' + v + '</label>',
+          )
+          .join('') +
+        '</div>'
+      );
+    return (
+      '<div class="options">' +
+      items
+        .map(
+          (v) =>
+            '<label><input type="' +
+            (type === 'place' ? 'radio' : 'checkbox') +
+            '" name="' +
+            type +
+            '" value="' +
+            v +
+            '">' +
+            v +
+            '</label>',
+        )
+        .join('') +
+      '</div><input hidden maxlength="100" id="' +
+      type +
+      'Other" placeholder="' +
+      (type === 'place' ? 'Kde?' : 'Co podnikneme?') +
+      '">'
+    );
+  }
+  function pickPlan(existing = []) {
+    const items =
+      planView.data?.items.filter(
+        (i) => i.state === 'open' && !existing.some((x) => x.idea_id === i.id),
+      ) || [];
+    if (!items.length) return '<p>V Našich plánech teď není další otevřený nápad.</p>';
+    return (
+      '<select aria-label="Plán ze seznamu" name="extra"><option value="">Bez plánu</option>' +
+      planView.data.lists
+        .map((l) => {
+          const choices = items.filter((i) => i.list_id === l.id);
+          return choices.length
+            ? '<optgroup label="' +
+                safe(l.name) +
+                '">' +
+                choices
+                  .map((i) => '<option value="' + i.id + '">' + safe(i.title) + '</option>')
+                  .join('') +
+                '</optgroup>'
+            : '';
+        })
+        .join('') +
+      '</select>'
+    );
+  }
+  function linked(s, admin) {
+    if (s.event || !s.extras) return '';
+    const editable = (s.booked || admin) && s.future;
+    const links = s.extras
+      .map(
+        (x) =>
+          '<details class="linked"><summary>' +
+          (s.booked ? 'Plán' : 'Návrh') +
+          ' · ' +
+          safe(x.title) +
+          '</summary>' +
+          (x.place ? '<p>' + safe(x.place) + '</p>' : '') +
+          (x.note ? '<p class="memo">' + safe(x.note) + '</p>' : '') +
+          (/^https?:\/\//.test(x.link)
+            ? '<a target="_blank" rel="noopener noreferrer" href="' +
+              safe(x.link) +
+              '">Detail aktivity ↗</a>'
+            : '') +
+          (editable
+            ? '<p><button data-unlink="' +
+              x.id +
+              '" data-slot="' +
+              s.id +
+              '">Odpojit plán</button></p>'
+            : '') +
+          '</details>',
+      )
+      .join('');
+    if (!editable) return links;
+    const picker = pickPlan(s.extras);
+    return (
+      links +
+      '<details class="linked"><summary>＋ ' +
+      (s.booked ? 'Doplnit plán' : 'Navrhnout plán') +
+      '</summary><form data-link="' +
+      s.id +
+      '">' +
+      picker +
+      (picker.startsWith('<select')
+        ? '<small>Připojí se kopie nápadu. Čas a místo termínu zůstanou stejné.</small><button>Připojit</button>'
+        : '') +
+      '</form></details>'
+    );
+  }
+  function bindLinks(box, list) {
+    box.querySelectorAll('[data-link]').forEach(
+      (f) =>
+        (f.onsubmit = (e) => {
+          e.preventDefault();
+          const s = list.find((t) => t.id === f.dataset.link);
+          const i = planView.data.items.find((t) => t.id === f.elements.extra.value);
+          if (!i) return warn('Vyber plán ze seznamu.');
+          save({
+            action: 'attach',
+            id: s.id,
+            choices: { p_booked: s.booked, p_idea: i.id, p_rev: i.rev },
+          });
+        }),
+    );
+    box.querySelectorAll('[data-unlink]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const s = list.find((t) => t.id === b.dataset.slot);
+          if (confirm('Odpojit pouze plán? Termín i původní nápad zůstanou.'))
+            save({
+              action: 'detach',
+              id: s.id,
+              choices: { p_booked: s.booked, p_attachment: b.dataset.unlink },
+            });
+        }),
+    );
+  }
+  function proposals(s) {
+    if (!s.extras?.length) return '';
+    return (
+      '<h3>Gabrieliny návrhy · volitelné</h3><div class="options">' +
+      s.extras
+        .map(
+          (x) =>
+            '<label><input type="checkbox" name="proposal" value="' +
+            x.id +
+            '">' +
+            safe(x.title) +
+            '</label>',
+        )
+        .join('') +
+      '</div>'
+    );
+  }
+  function detail() {
+    const box = $('detail');
+    const list = slots.filter((s) => covers(s, selected));
+    const admin = auth.role === 'Gabriela';
+    let h =
+      '<small>' +
+      title(fmt(day(selected), { weekday: 'long' })) +
+      '</small><h2>' +
+      fmt(day(selected), { day: 'numeric', month: 'long' }) +
+      '</h2><p></p>';
+    if (!list.length) h += '<p>Na tenhle den zatím žádný termín není.</p>';
+    for (const s of list) {
+      h += '<article><div class="row"><strong>' + rangeText(s) + '</strong>';
+      if (s.plan) h += '<b>✓</b></div>' + escapeText(s.place) + '<br>' + escapeText(s.plan);
+      else if (!admin && !s.allowed.length) h += '</div>Aktivity se nepodařilo načíst.';
+      else
+        h += '<button data-id="' + s.id + '">' + (admin ? 'Odebrat' : 'Vybrat') + '</button></div>';
+      if (!s.plan) h += '<small>' + s.allowed.join(' · ') + '</small>';
+      h += linked(s, admin) + '</article>';
+    }
+    if (admin && selected >= dateKey(now()))
+      h +=
+        '<form id="add"><h3>Přidat volný čas</h3>' +
+        interval() +
+        '<h3>Co chceš nabídnout?</h3>' +
+        options('offer', catalog) +
+        (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
+        '<button class="primary">Přidat termín</button></form>';
+    box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
+    bindLinks(box, list);
+    if ($('add')) {
+      $('overnight').onclick = () => {
+        const form = $('add').elements;
+        form.dateDo.value = tomorrow(selected);
+        form.Do.focus();
+      };
+      $('add').onsubmit = (e) => {
+        e.preventDefault();
+        const data = new FormData(e.target);
+        const offered = data.getAll('offer');
+        if (!offered.length) return warn('Vyber alespoň jednu aktivitu.');
+        const range = readInterval(data);
+        const idea = planView.data?.items.find((i) => i.id === data.get('extra'));
+        if (range)
+          save({
+            action: idea ? 'offer' : 'add',
+            ...range,
+            choices: {
+              p_allowed_activities: offered,
+              ...(idea ? { p_idea: idea.id, p_rev: idea.rev } : {}),
+            },
+          });
+      };
+    }
+    box.querySelectorAll('[data-id]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const id = b.dataset.id;
+          if (admin) {
+            if (confirm('Odebrat celý tento volný interval?')) save({ action: 'remove', id });
+            return;
+          }
+          box
+            .querySelectorAll('[data-id]')
+            .forEach((el) => el.classList.toggle('chosen', el === b));
+          const s = list.find((t) => t.id === id);
+          $('booking').innerHTML =
+            '<form id="book"><h3>Od kdy do kdy?</h3>' +
+            interval(s) +
+            '<h3>Co podnikneme?</h3>' +
+            options('activity', s.allowed) +
+            proposals(s) +
+            '<h3>Kde?</h3>' +
+            options('place', ['Vršovice', 'Braník', 'Jiné']) +
+            '<button class="primary">Závazně rezervovat</button></form>';
+          $('book').onchange = () => {
+            for (const type of ['place', 'activity']) {
+              const field = $(type + 'Other');
+              field.hidden = !new FormData($('book')).getAll(type).includes('Jiné');
+              field.required = !field.hidden;
+              if (field.hidden) field.value = '';
+            }
+          };
+          $('book').onsubmit = (e) => {
+            e.preventDefault();
+            const data = new FormData(e.target);
+            const values = (type) =>
+              data.getAll(type).map((v) => (v === 'Jiné' ? $(type + 'Other').value.trim() : v));
+            if (data.getAll('activity').some((v) => !s.allowed.includes(v)))
+              return warn('Vyber aktivitu z nabídky termínu.');
+            const activities = values('activity'),
+              place = values('place')[0];
+            if (!activities.length || activities.includes('') || !place)
+              return warn('Vyplň aktivity i místo.');
+            const range = readInterval(data, s);
+            if (range && confirm('Závazně rezervovat termín? Rezervaci nelze zrušit.'))
+              save({
+                action: s.extras?.length ? 'choose' : 'book',
+                id,
+                ...range,
+                choices: {
+                  ...(s.extras?.length ? { p_selected: data.getAll('proposal') } : {}),
+                  p_activities: data.getAll('activity'),
+                  p_location: data.get('place'),
+                  p_activity_other: $('activityOther').value.trim() || null,
+                  p_location_other: $('placeOther').value.trim() || null,
+                },
+              });
+          };
+        }),
+    );
+  }
+  function warn(msg) {
+    $('warning').textContent = msg;
+  }
+  let extrasReady = false;
+  async function calendar() {
+    const next = new Date(month);
+    next.setMonth(next.getMonth() + 1);
+    const session = auth.current;
+    const span = { p_from: utc(dateKey(month), '00:00'), p_to: utc(dateKey(next), '00:00') };
+    const [data, extras, plans] = await Promise.all([
+      rpc('calendar_v2', span),
+      rpc('slot_ideas', span).catch(() => null),
+      rpc('plans', { action: 'read', data: {} }).catch(() => null),
+    ]);
+    if (!auth.current || session !== auth.current) return;
+    extrasReady = Array.isArray(extras);
+    planView.update(plans);
+    for (const i of plans?.items || []) {
+      if (i.state === 'scheduled')
+        data.push({
+          ...i,
+          booked: true,
+          activities: ['Jiné'],
+          activity_other: i.title,
+          location: 'Jiné',
+          location_other: i.place,
+        });
+    }
+    data.sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    slots = data.map((s) => {
+      const [date, start] = wall(s.starts_at).split(' '),
+        [endDate, end] = wall(s.ends_at).split(' ');
+      const allowed =
+        s.allowed_activities === null
+          ? catalog
+          : catalog.filter(
+              (v) => Array.isArray(s.allowed_activities) && s.allowed_activities.includes(v),
+            );
+      return {
+        id: s.id,
+        booked: s.booked,
+        event: s.state === 'scheduled',
+        future: Date.parse(s.ends_at) > Date.now(),
+        extras: extrasReady ? extras.filter((x) => x.slot_id === s.id) : null,
+        allowed,
+        date,
+        start,
+        endDate,
+        end,
+        plan: s.booked
+          ? s.activities.map((v) => (v === 'Jiné' ? s.activity_other : v)).join(', ')
+          : '',
+        place: s.location === 'Jiné' ? s.location_other : s.location,
+      };
+    });
+  }
+  async function save(q = {}) {
+    if (busy || auth.busy || !auth.current) return;
+    busy = true;
+    document.querySelectorAll('header,main,#tabs,#board').forEach((el) => (el.inert = true));
+    const msg = $('notice');
+    msg.textContent = 'Chvilku prosím…';
+    let saved = false;
+    try {
+      if (q.action) {
+        const args = ['remove', 'attach', 'detach'].includes(q.action)
+          ? {}
+          : { p_start: utc(q.date, q.start), p_end: utc(q.endDate, q.end) };
+        if (q.id) args.p_slot_id = q.id;
+        if (q.choices) Object.assign(args, q.choices);
+        await rpc(q.action + '_slot', args);
+        saved = true;
+      }
+      await calendar();
+      draw();
+      msg.textContent = ['book', 'choose'].includes(q.action)
+        ? 'Rezervace je potvrzená.'
+        : saved
+          ? 'Uloženo.'
+          : '';
+    } catch (err) {
+      if (err.status === 401) return logout('Přihlas se prosím znovu.');
+      if (err.reason) {
+        msg.textContent = '';
+        warn(err.reason);
+        $('warning').scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      slots = [];
+      draw();
+      $('detail').textContent = 'Obnov kalendář pro zobrazení termínů.';
+      msg.textContent = saved
+        ? 'Uloženo. Obnov kalendář.'
+        : 'Nepodařilo se ověřit stav. Obnov kalendář.';
+    } finally {
+      busy = false;
+      document.querySelectorAll('header,main,#tabs,#board').forEach((el) => (el.inert = false));
+      if (msg.textContent) msg.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  return {
+    save,
+    draw,
+    get selected() {
+      return selected;
+    },
+    clear() {
+      slots = [];
+      reset();
+      draw();
+    },
+    async restore(view) {
+      reset();
+      if (
+        view &&
+        /^\d{4}-\d{2}-\d{2}$/.test(view.selected) &&
+        dateKey(day(view.selected)) === view.selected
+      ) {
+        selected = view.selected;
+        month = day(selected);
+        month.setDate(1);
+        planView.select(view.activeList || '');
+      }
+
+      await calendar();
+    },
+  };
+}
