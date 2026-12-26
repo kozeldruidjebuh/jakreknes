@@ -199,7 +199,15 @@ export function createCalendar(auth, planView) {
       '">'
     );
   }
+  const selections = new WeakMap();
+  function choice(form) {
+    return planView.modern
+      ? selections.get(form)
+      : planView.data?.items.find((i) => i.id === form.elements.extra?.value);
+  }
   function pickPlan(existing = []) {
+    if (planView.modern)
+      return '<button type="button" data-pick>Vybrat nápad</button><button type="button" hidden data-reset>Odebrat výběr</button>';
     const items =
       planView.data?.items.filter(
         (i) => i.state === 'open' && !existing.some((x) => x.idea_id === i.id),
@@ -242,6 +250,11 @@ export function createCalendar(auth, planView) {
               safe(x.link) +
               '">Detail aktivity ↗</a>'
             : '') +
+          (x.profile
+            ? '<button type="button" data-snapshot="' +
+              safe(x.id) +
+              '">Zobrazit všechna pole</button>'
+            : '') +
           (editable
             ? '<p><button data-unlink="' +
               x.id +
@@ -262,7 +275,7 @@ export function createCalendar(auth, planView) {
       s.id +
       '">' +
       picker +
-      (picker.startsWith('<select')
+      (planView.modern || picker.startsWith('<select')
         ? '<small>Připojí se kopie nápadu. Čas a místo termínu zůstanou stejné.</small><button>Připojit</button>'
         : '') +
       '</form></details>'
@@ -274,7 +287,7 @@ export function createCalendar(auth, planView) {
         (f.onsubmit = (e) => {
           e.preventDefault();
           const s = list.find((t) => t.id === f.dataset.link);
-          const i = planView.data.items.find((t) => t.id === f.elements.extra.value);
+          const i = choice(f);
           if (!i) return warn('Vyber plán ze seznamu.');
           save({
             action: 'attach',
@@ -380,6 +393,30 @@ export function createCalendar(auth, planView) {
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       };
+    for (const b of box.querySelectorAll('[data-pick]')) {
+      const f = b.form,
+        reset = f.querySelector('[data-reset]');
+      const existing = list.find((s) => s.id === f.dataset.link)?.extras || [];
+      b.onclick = () =>
+        planView.browser.pick(
+          (row) => {
+            selections.set(f, row);
+            b.textContent = row.title;
+            reset.hidden = false;
+          },
+          existing.map((x) => x.idea_id),
+        );
+      reset.onclick = () => {
+        selections.delete(f);
+        b.textContent = 'Vybrat nápad';
+        reset.hidden = true;
+      };
+    }
+    for (const b of box.querySelectorAll('[data-snapshot]'))
+      b.onclick = () =>
+        planView.browser.attachment(
+          list.flatMap((s) => s.extras || []).find((x) => x.id === b.dataset.snapshot),
+        );
     bindLinks(box, list);
     if ($('add')) {
       $('overnight').onclick = () => {
@@ -393,7 +430,7 @@ export function createCalendar(auth, planView) {
         const offered = data.getAll('offer');
         if (!offered.length) return warn('Vyber alespoň jednu aktivitu.');
         const range = readInterval(data);
-        const idea = planView.data?.items.find((i) => i.id === data.get('extra'));
+        const idea = choice(e.target);
         if (range)
           save({
             action: settings ? 'catalog' : idea ? 'offer' : 'add',
@@ -476,11 +513,13 @@ export function createCalendar(auth, planView) {
     next.setMonth(next.getMonth() + 1);
     const session = auth.current;
     const span = { p_from: utc(dateKey(month), '00:00'), p_to: utc(dateKey(next), '00:00') };
-    const [snapshot, extras, plans] = await Promise.all([
-      loadCalendar(rpc, span),
-      rpc('slot_ideas', span).catch(() => null),
-      rpc('plans', { action: 'read', data: {} }).catch(() => null),
-    ]);
+    const snapshot = await loadCalendar(rpc, span);
+    const [extras, plans] = Array.isArray(snapshot.agenda)
+      ? [snapshot.attachments, { browser: true, items: snapshot.agenda, news: [], lists: [] }]
+      : await Promise.all([
+          rpc('slot_ideas', span).catch(() => null),
+          rpc('plans', { action: 'read', data: {} }).catch(() => null),
+        ]);
     if (!auth.current || session !== auth.current) return;
     rights = capabilities(auth.role, snapshot.rights);
     settings = snapshot.catalog ?? null;

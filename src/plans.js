@@ -1,3 +1,4 @@
+import { createBrowser } from './idea-browser.js';
 import { $, safe, plain } from './ui.js';
 import { utc, wall } from './time.js';
 export function createPlans(auth) {
@@ -5,7 +6,21 @@ export function createPlans(auth) {
   let board = null,
     activeList = '',
     writing = false;
-  function showPlans(on) {
+  let modern = false,
+    classic = false;
+  const browser = createBrowser(auth, async (row) => {
+    const data = await rpc('plans', { action: 'read', data: {} });
+    classic = true;
+    board = { ...data, items: data.items.filter((i) => !i.profile && !i.declined_by?.length) };
+    if (row) activeList = row.list_id;
+    renderPlans();
+    const card = row && $('board').querySelector('[data-item="' + row.id + '"]');
+    if (card) {
+      card.querySelector('details').open = true;
+      card.scrollIntoView({ block: 'center' });
+    }
+  });
+  function showPlans(on, render = true) {
     $('pageTitle').textContent = on ? 'Nápady' : 'Kalendář';
     document.title =
       document.querySelector('.brand').textContent.trim() + ' · ' + $('pageTitle').textContent;
@@ -17,7 +32,7 @@ export function createPlans(auth) {
     document.querySelector('main').hidden = on;
     $('showPlans').classList.toggle('chosen', on);
     $('showCal').classList.toggle('chosen', !on);
-    if (on) renderPlans();
+    if (on && render) renderPlans();
   }
   function newsMarkup(news) {
     const unread = news.filter((n) => !n.seen);
@@ -43,6 +58,10 @@ export function createPlans(auth) {
   }
   function renderPlans() {
     const pane = $('board');
+    if (modern && !classic) {
+      if (!pane.hidden) browser.display();
+      return;
+    }
     if (!board) {
       $('newsCount').textContent = ' · nedostupné';
       pane.textContent = 'Plány se nepodařilo načíst. Zkus Obnovit.';
@@ -157,7 +176,10 @@ export function createPlans(auth) {
         '</select><button id="toggleList" aria-controls="newList" aria-expanded="false">+ Seznam</button></div>'
       : '';
     pane.innerHTML =
-      '<section><h2>Seznamy</h2>' +
+      '<section>' +
+      (modern
+        ? '<button data-act="back">← Všechny nápady</button><h2>Samostatné plánování</h2>'
+        : '<h2>Seznamy</h2>') +
       mobile +
       '<div class="options desktopLists">' +
       buttons +
@@ -302,7 +324,9 @@ export function createPlans(auth) {
     try {
       const result = await rpc('plans', { action, data });
       if (session !== auth.current) return;
-      board = result;
+      board = modern
+        ? { ...result, items: result.items.filter((i) => !i.profile && !i.declined_by?.length) }
+        : result;
       activeList = result.selected || activeList;
       renderPlans();
       if (action === 'seen') $('board').dispatchEvent(new Event('newsread'));
@@ -324,6 +348,11 @@ export function createPlans(auth) {
     const b = e.target.closest('button');
     if (!b || writing) return;
     const a = b.dataset.act;
+    if (a === 'back') {
+      classic = false;
+      renderPlans();
+      return;
+    }
     if (b.dataset.list) {
       activeList = b.dataset.list;
       renderPlans();
@@ -365,11 +394,23 @@ export function createPlans(auth) {
     select(id) {
       activeList = id;
     },
+    browser,
+    get modern() {
+      return modern;
+    },
+    openIdea(id) {
+      classic = false;
+      return browser.open(id, () => showPlans(true, false));
+    },
     update(data) {
+      modern = !!data?.browser;
+      classic = false;
       board = data;
       renderPlans();
     },
     clear() {
+      browser.clear();
+      modern = classic = false;
       board = null;
       activeList = '';
       $('board').replaceChildren();

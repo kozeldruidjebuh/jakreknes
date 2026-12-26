@@ -203,7 +203,12 @@ export function setupBell(auth, plans, calendar) {
     }
     if ($('ideaForm') && !confirm('Zahodit rozepsané změny a otevřít oznámení?')) return;
     let card;
-    if (group === 'plan') {
+    if (group === 'plan' && plans.modern) {
+      if (await plans.openIdea(row.object_id)) {
+        dialog.close();
+        return;
+      }
+    } else if (group === 'plan') {
       const data = await auth.rpc('plans', { action: 'read', data: {} });
       if (!valid()) return;
       const item = data.items.find((i) => i.id === row.object_id);
