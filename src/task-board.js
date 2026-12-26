@@ -1,4 +1,4 @@
-import { $, safe, title } from './ui.js';
+import { showPage, $, safe, title } from './ui.js';
 import { createRewardBoard } from './reward-board.js';
 import { createTasks } from './tasks.js';
 export { taskStatus, detailPage, createTaskBoard };
@@ -276,16 +276,7 @@ function createTaskBoard(auth, onChange, browser) {
     if (!checked && !canOpen()) return;
     if (location.hash === '#plany')
       history.replaceState(null, '', location.pathname + location.search);
-    $('board').hidden = document.querySelector('main').hidden = true;
-    root.hidden = false;
-    for (const name of ['showCal', 'showPlans']) {
-      $(name).classList.remove('chosen');
-      $(name).removeAttribute('aria-current');
-    }
-    $('showTasks').classList.add('chosen');
-    $('showTasks').setAttribute('aria-current', 'page');
-    $('pageTitle').textContent = 'Úkoly';
-    document.title = document.querySelector('.brand').textContent.trim() + ' · Úkoly';
+    showPage('showTasks');
     return load(id, id ? 'detail' : 'list');
   }
   async function send(command, category) {
