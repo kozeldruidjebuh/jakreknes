@@ -1,3 +1,4 @@
+import { seriesBar, seriesMember, bindSeries } from './series.js';
 import { changePanel, bindChanges } from './booking-changes.js';
 import {
   offerAuthor,
@@ -15,7 +16,8 @@ import { $, title, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
   const { logout, rpc } = auth;
-  let slots = [],
+  let series = null,
+    slots = [],
     records = [],
     selected,
     month,
@@ -436,8 +438,13 @@ export function createCalendar(auth, planView) {
           '">' +
           safe(occurrenceLabel(s.occurrence)) +
           '</button>';
-      h += linked(s, manage) + changePanel(s.record, rights.offer) + '</article>';
+      h +=
+        linked(s, manage) +
+        seriesMember(series, s) +
+        changePanel(s.record, rights.offer) +
+        '</article>';
     }
+    h += seriesBar(series, rights.offer && selected >= dateKey(now()));
     if (rights.offer && selected >= dateKey(now()))
       h +=
         '<form id="add"><h3>Přidat volný čas</h3>' +
@@ -452,6 +459,23 @@ export function createCalendar(auth, planView) {
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
+    const seriesSession = auth.current;
+    bindSeries(box, {
+      rpc,
+      browser: planView.browser,
+      catalog: settings,
+      selected,
+      series,
+      refresh: async (result) => {
+        if (auth.current !== seriesSession) return;
+        if (result.stamp) {
+          selected = wall(result.stamp).slice(0, 10);
+          month = day(selected);
+          month.setDate(1);
+        }
+        await save();
+      },
+    });
     bindChanges(box, records, planView.browser, async (args) => {
       if (busy) throw { reason: 'Počkej na načtení kalendáře.' };
       const session = auth.current;
@@ -671,6 +695,7 @@ export function createCalendar(auth, planView) {
     alternatives = snapshot.alternatives === true;
     settings = snapshot.catalog ?? null;
     $('openActivities').hidden = !settings;
+    series = snapshot.series || null;
     records = snapshot.bookings || [];
     const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
@@ -765,6 +790,7 @@ export function createCalendar(auth, planView) {
       }
       slots = [];
       records = [];
+      series = null;
       draw();
       $('detail').textContent = 'Obnov kalendář pro zobrazení termínů.';
       msg.textContent = saved
@@ -790,6 +816,12 @@ export function createCalendar(auth, planView) {
       settings = value;
       if (box) box.innerHTML = offerChoices(changed ? selected : settings.defaults);
     },
+    async openSeries(id) {
+      await save();
+      const button = $('detail').querySelector('[data-series="review-' + id + '"]');
+      if (button) button.click();
+      else $('notice').textContent = 'Návrh už není otevřený.';
+    },
     async openBooking(stamp, id) {
       selected = wall(stamp).slice(0, 10);
       month = day(selected);
@@ -807,6 +839,7 @@ export function createCalendar(auth, planView) {
       rights = { offer: false, book: false };
       slots = [];
       records = [];
+      series = null;
       reset();
       draw();
     },

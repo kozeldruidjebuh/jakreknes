@@ -12,6 +12,10 @@ const labels = {
   'occurrence.verified': 'Průběh potvrzen oběma',
   'occurrence.missed': 'Termín se nekonal',
   'booking.omitted': 'Některé nápady byly vynechány',
+  'series.propose': 'Návrh pravidelné série',
+  'series.accepted': 'Série přijata',
+  'series.declined': 'Série odmítnuta',
+  'series.withdrawn': 'Návrh série stažen',
   'booking.change': 'Návrh změny rezervace',
   'booking.accepted': 'Změna rezervace přijata',
   'booking.declined': 'Změna rezervace odmítnuta',
@@ -207,6 +211,8 @@ export function setupBell(auth, plans, calendar) {
     const group = row.kind.split('.')[0];
     const target = {
       plan: 'Otevřít plán',
+      series:
+        row.kind === 'series.propose' && row.reaction === 'pending' ? 'Zkontrolovat sérii' : null,
       booking: 'Zobrazit rezervaci',
       occurrence: 'Zkontrolovat průběh',
       rights: 'Otevřít oprávnění',
@@ -215,6 +221,13 @@ export function setupBell(auth, plans, calendar) {
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'series') {
+      if ($('ideaForm') && !confirm('Zahodit rozepsané změny a otevřít sérii?')) return;
+      dialog.close();
+      plans.showPlans(false);
+      await calendar.openSeries(row.object_id);
+      return;
+    }
     if (group === 'occurrence') {
       dialog.close();
       await plans.browser.occurrence(row.object_id);
