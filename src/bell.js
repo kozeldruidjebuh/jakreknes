@@ -2,6 +2,10 @@ import { $ } from './ui.js';
 import { createInbox } from './inbox.js';
 
 const labels = {
+  'goal.propose': 'Návrh ve stromu úspěchů',
+  'goal.accept': 'Návrh cíle přijat',
+  'goal.reject': 'Návrh cíle odmítnut',
+  'goal.withdraw': 'Návrh cíle stažen',
   'reward.earned': 'Získaná odměna',
   'reward.report': 'Využití odměny k potvrzení',
   'reward.confirm': 'Využití odměny potvrzeno',
@@ -62,7 +66,7 @@ function element(tag, text, cls = '') {
   return node;
 }
 
-export function setupBell(auth, plans, calendar, tasks) {
+export function setupBell(auth, plans, calendar, tasks, getGoals) {
   const api = createInbox(auth.rpc),
     dialog = $('alerts'),
     body = $('alertBody'),
@@ -226,6 +230,7 @@ export function setupBell(auth, plans, calendar, tasks) {
     }
     const group = row.kind.split('.')[0];
     const target = {
+      goal: 'Otevřít návrh',
       reward: 'Otevřít odměnu',
       task: 'Otevřít úkol',
       plan: 'Otevřít plán',
@@ -239,6 +244,12 @@ export function setupBell(auth, plans, calendar, tasks) {
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'goal') {
+      if (!tasks.canOpen()) return;
+      await getGoals().proposal(row.object_id);
+      dialog.close();
+      return;
+    }
     if (group === 'reward') {
       dialog.close();
       await tasks.reward(row.object_id);

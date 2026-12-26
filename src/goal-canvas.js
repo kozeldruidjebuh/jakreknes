@@ -1,3 +1,4 @@
+import { editor, allowedParents } from './goal-editor.js';
 import { $, safe, title, showPage } from './ui.js';
 import { createGoals } from './goals.js';
 import { createProgress } from './progress.js';
@@ -128,7 +129,7 @@ function createGoalCanvas(auth, notify) {
     root.hidden = true;
     root.replaceChildren();
   }
-  async function open(preferred = selected) {
+  async function open(preferred = selected, focus, notice = '', editing = false, proposal) {
     if (saving) return;
     const token = ++serial;
     dispose();
@@ -140,8 +141,27 @@ function createGoalCanvas(auth, notify) {
     try {
       const { items } = await api.list();
       if (token !== serial || root.hidden) return;
+      const attach = (tree, nodes) =>
+        editor(
+          root,
+          api,
+          auth.rpc,
+          tree,
+          nodes,
+          (id, node, msg, op) => {
+            if (token === serial && !root.hidden)
+              open(
+                id,
+                node,
+                msg,
+                op === 'create' || op === 'add' || op === 'links' || op === 'edit',
+              );
+          },
+          () => saving || token !== serial,
+        );
       if (!items.length) {
-        root.innerHTML = `<section class="gc-empty">${icon('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p></section>`;
+        root.innerHTML = `<section class="gc-empty">${icon('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p><button class="primary" data-ge="create">Vytvořit strom</button></section>`;
+        attach(null, []);
         return;
       }
       selected = items.find((t) => t.id === preferred)?.id || items[0].id;
@@ -156,7 +176,11 @@ function createGoalCanvas(auth, notify) {
       if (!nodes) throw { reason: 'Strom se mezitím změnil. Načti ho znovu.' };
       notify();
       root.innerHTML = `<div class="gc-bar"><select id="gc-tree" aria-label="Strom úspěchů">${items.map((t) => `<option value="${safe(t.id)}" ${t.id === selected ? 'selected' : ''}>${safe(t.name)} · ${t.owner ? safe(title(t.owner)) : 'Společný'}</option>`).join('')}</select>
- ${graph.editable && nodes.length ? '<div class="gc-mode"><button aria-pressed="true" data-mode="view">Prohlížet</button><button aria-pressed="false" data-mode="move">Přesouvat</button></div>' : ''}</div>
+ ${nodes.length ? `<div class="gc-mode"><button aria-pressed="true" data-mode="view">Prohlížet</button><button aria-pressed="false" data-mode="move">${graph.editable ? 'Upravit' : 'Navrhovat'}</button></div>` : ''}</div>
+ <div class="ge-tools"><button data-ge="create">＋ Nový strom</button>
+ ${graph.pending.length ? `<button data-ge="proposals">Návrhy (${graph.pending.length})</button>` : ''}
+ <button data-ge="add" ${nodes.length ? 'hidden' : ''}>${graph.editable ? '＋ Přidat cíl' : '＋ Navrhnout cíl'}</button></div>
+ ${notice ? `<p role="status" class="ge-notice">${safe(notice)}</p>` : ''}
  ${
    nodes.length
      ? `<div class="gc-grid"><div class="gc-stage" tabindex="0" role="group" aria-label="Mapa cílů" aria-describedby="gc-help">
@@ -177,14 +201,16 @@ function createGoalCanvas(auth, notify) {
      : '<section class="gc-empty">V tomto stromu zatím nejsou žádné cíle.</section>'
  }`;
       $('gc-tree').onchange = (e) => open(e.target.value);
-      if (nodes.length) dispose = scene(graph, nodes, token);
+      const edit = attach(graph, nodes);
+      if (nodes.length) dispose = scene(graph, nodes, token, edit, focus, editing);
+      if (proposal) edit.review(graph.pending.find((p) => p.id === proposal.id) || proposal);
     } catch (e) {
       if (token !== serial) return;
       root.innerHTML = `<section>${safe(e.reason || (e.code === 'PGRST202' ? 'Úspěchy zatím nejsou na serveru dostupné.' : 'Stromy se nepodařilo načíst.'))} <button>Zkusit znovu</button></section>`;
       root.querySelector('button').onclick = () => open();
     }
   }
-  function scene(tree, nodes, token) {
+  function scene(tree, nodes, token, edit, focus, editing) {
     const q = (s) => root.querySelector(s),
       stage = q('.gc-stage'),
       world = q('.gc-world'),
@@ -193,7 +219,7 @@ function createGoalCanvas(auth, notify) {
       status = q('.gc-status');
     const index = new Map(nodes.map((n) => [n.id, n]));
     const buttons = new Map([...world.querySelectorAll('button')].map((b) => [b.dataset.node, b]));
-    let chosen = nodes.find((n) => n.p.state === 'open' && !n.side) || nodes[0],
+    let chosen = index.get(focus) || nodes.find((n) => n.p.state === 'open' && !n.side) || nodes[0],
       moving = false,
       vertical = false,
       view,
@@ -210,11 +236,32 @@ function createGoalCanvas(auth, notify) {
         return { path, parent, child: n.id };
       }),
     );
+    const ports = nodes.map((n) => {
+      const b = document.createElement('button');
+      b.className = 'ge-port';
+      b.dataset.port = n.id;
+      b.textContent = '+';
+      b.setAttribute('aria-label', 'Navázat na ' + n.body.title);
+      b.title = 'Přidat navazující cíl nebo táhnout na další cíl';
+      b.onclick = (e) => {
+        if (!e.detail && !saving && !stale) edit.form('add', { parent: n });
+      };
+      world.append(b);
+      return b;
+    });
+    const preview = document.createElementNS(links.namespaceURI, 'path');
+    preview.setAttribute('stroke-dasharray', '4 4');
+    preview.classList.add('ge-preview');
+
     const coords = (n) => project(n.position, vertical);
     function draw() {
       for (const n of nodes) {
         const { x, y } = coords(n);
         buttons.get(n.id).style.transform = `translate(${x}px,${y}px)`;
+      }
+      for (const b of ports) {
+        const { x, y } = coords(index.get(b.dataset.port));
+        b.style.transform = `translate(${x + (vertical ? 84 : 186)}px,${y + (vertical ? 126 : 54)}px)`;
       }
       for (const e of edges)
         e.path.setAttribute('d', edge(coords(index.get(e.parent)), coords(index.get(e.child))));
@@ -244,6 +291,24 @@ function createGoalCanvas(auth, notify) {
       chosen = n;
       for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(n.id === id));
       aside.innerHTML = details(n, index);
+      if (moving) {
+        aside.insertAdjacentHTML(
+          'beforeend',
+          `<div class="ge-actions"><button data-follow>${tree.editable ? 'Přidat navazující cíl' : 'Navrhnout navazující cíl'}</button>
+ ${tree.editable && n.p.state !== 'achieved' ? '<button data-edit-goal>Upravit zadání</button><button data-links>Upravit návaznosti</button>' : ''}</div>`,
+        );
+        q('[data-follow]').onclick = () => {
+          if (!saving && !stale) edit.form('add', { parent: n });
+        };
+        if (q('[data-links]')) {
+          q('[data-links]').onclick = () => {
+            if (!saving && !stale) edit.form('links', { node: n });
+          };
+          q('[data-edit-goal]').onclick = () => {
+            if (!saving && !stale) edit.form('edit', { node: n });
+          };
+        }
+      }
       if (reveal && !moving && view.scale < 0.8) center(n);
       if (reveal && matchMedia('(max-width: 1000px)').matches && !moving) {
         aside.scrollIntoView({ block: 'nearest' });
@@ -260,12 +325,17 @@ function createGoalCanvas(auth, notify) {
     };
     function setMode(edit) {
       cancel();
-      moving = edit && tree.editable;
+      moving = edit;
+      q('[data-ge=add]').hidden = !moving;
+      for (const b of ports) b.hidden = !moving;
+      select(chosen);
       stage.classList.toggle('gc-moving', moving);
       for (const b of root.querySelectorAll('[data-mode]'))
         b.setAttribute('aria-pressed', String((b.dataset.mode === 'move') === moving));
       $('gc-help').textContent = moving
-        ? 'Přetáhni cíl nebo ho vyber tabulátorem a posuň šipkami. Poloha se uloží automaticky.'
+        ? tree.editable
+          ? 'Přesuň kartu tažením nebo šipkami. Přetáhni + na další cíl pro změnu vazby nebo na volné místo pro nový cíl.'
+          : 'Vyber + u cíle a navrhni pokračování. O přijetí rozhodne vlastník.'
         : 'Táhni plochu, přibližuj dvěma prsty nebo vyber cíl pro podrobnosti. Přerušované čáry vedou k vedlejším cílům.';
     }
     for (const b of root.querySelectorAll('[data-mode]'))
@@ -330,6 +400,7 @@ function createGoalCanvas(auth, notify) {
         drag.node.position = drag.old;
         draw();
       }
+      preview.remove();
       drag = null;
       points.clear();
     }
@@ -338,6 +409,15 @@ function createGoalCanvas(auth, notify) {
       const [a, b] = points.values();
       return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, span: Math.max(1, distance(a, b)) };
     }
+    // Pointer-up may scroll to the details or open a dialog. Suppress the
+    // follow-up touch click at the old coordinates, leaving native controls alone.
+    stage.addEventListener(
+      'touchend',
+      (e) => {
+        if (e.cancelable && e.target.closest('.gc-node, .ge-port')) e.preventDefault();
+      },
+      { passive: false },
+    );
     stage.onpointerdown = (e) => {
       if (e.button !== 0 || e.target.closest('.gc-controls, .gc-status') || points.size >= 2)
         return;
@@ -345,6 +425,7 @@ function createGoalCanvas(auth, notify) {
       stage.setPointerCapture(e.pointerId);
       points.set(e.pointerId, at);
       if (points.size === 2) {
+        preview.remove();
         if (drag?.node) {
           drag.node.position = drag.old;
           draw();
@@ -353,7 +434,13 @@ function createGoalCanvas(auth, notify) {
         return;
       }
       const hit = index.get(e.target.closest('[data-node]')?.dataset.node);
-      const node = moving && !saving && !stale ? hit : null;
+      const port = index.get(e.target.closest('[data-port]')?.dataset.port);
+      if (port && moving && !saving && !stale) {
+        status.textContent = '';
+        drag = { port, at };
+        return;
+      }
+      const node = moving && tree.editable && !saving && !stale ? hit : null;
       drag = { hit, node, old: node?.position, at, view: { ...view } };
     };
     stage.onpointermove = (e) => {
@@ -370,7 +457,14 @@ function createGoalCanvas(auth, notify) {
       drag.moved = true;
       const dx = at.x - drag.at.x,
         dy = at.y - drag.at.y;
-      if (drag.node) {
+      if (drag.port) {
+        if (!preview.isConnected) links.append(preview);
+        const { x, y } = coords(drag.port);
+        preview.setAttribute(
+          'd',
+          `M${x + (vertical ? 102 : 204)} ${y + (vertical ? 144 : 72)} L${(at.x - view.x) / view.scale} ${(at.y - view.y) / view.scale}`,
+        );
+      } else if (drag.node) {
         const origin = project(drag.old, vertical);
         drag.node.position = unproject(
           { x: origin.x + dx / view.scale, y: origin.y + dy / view.scale },
@@ -388,6 +482,34 @@ function createGoalCanvas(auth, notify) {
       const d = drag;
       drag = null;
       if (!d) return;
+      if (d.port) {
+        preview.remove();
+        if (stale || saving) return;
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        if (!stage.contains(target) || target.closest('.gc-controls,.gc-status')) return;
+        const n = index.get(target.closest('[data-node]')?.dataset.node);
+        if (d.moved && n) {
+          if (
+            !tree.editable ||
+            n.p.state === 'achieved' ||
+            !allowedParents(nodes, n, n.side).includes(d.port)
+          ) {
+            status.textContent = 'Tuto vazbu nelze vytvořit.';
+            return;
+          }
+          edit.form('links', { node: n, parent: d.port });
+        } else {
+          const p = local(e);
+          const point = d.moved
+            ? unproject(
+                { x: (p.x - view.x) / view.scale - W / 2, y: (p.y - view.y) / view.scale - H / 2 },
+                vertical,
+              )
+            : null;
+          edit.form('add', { parent: d.port, point });
+        }
+        return;
+      }
       if (!d.moved && d.hit) select(d.hit, true);
       if (d.moved && d.node) {
         select(d.node);
@@ -402,7 +524,7 @@ function createGoalCanvas(auth, notify) {
       if (b && e.detail === 0) select(index.get(b.dataset.node), true);
     };
     world.onfocusin = (e) => {
-      const n = index.get(e.target.dataset.node);
+      const n = index.get(e.target.dataset.node || e.target.dataset.port);
       if (!n || !view || points.size) return;
       const p = coords(n),
         x = p.x * view.scale + view.x,
@@ -435,7 +557,7 @@ function createGoalCanvas(auth, notify) {
       e.preventDefault();
       const [dx, dy] = delta,
         n = index.get(e.target.dataset.node);
-      if (moving && n) {
+      if (moving && tree.editable && n) {
         if (!saving && !stale && !points.size) {
           const old = n.position,
             p = coords(n);
@@ -451,8 +573,7 @@ function createGoalCanvas(auth, notify) {
       }
     };
     reset();
-    select(chosen);
-    setMode(false);
+    setMode(editing);
     const observer = new ResizeObserver(reset);
     observer.observe(stage);
     return () => {
@@ -462,6 +583,11 @@ function createGoalCanvas(auth, notify) {
   }
   return {
     open,
+    async proposal(id) {
+      const token = serial;
+      const p = await api.proposal(id);
+      if (token === serial) await open(p.tree, p.node, '', false, p);
+    },
     clear,
     get selected() {
       return selected;

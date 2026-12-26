@@ -299,3 +299,252 @@ body.checking #goalBoard {
     font-size: 11px;
   }
 }
+.ge-tools,
+.ge-head,
+.ge-foot,
+.ge-decisions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ge-tools {
+  margin: 0 0 14px;
+}
+.ge-tools button {
+  font-size: 14px;
+  padding: 9px 13px;
+}
+.ge-tools [data-ge='add'],
+.ge-decisions [data-ge='accept'] {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.ge-notice {
+  color: var(--accent);
+  margin: 8px 0;
+}
+.ge-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+.ge-actions [data-follow] {
+  background: var(--soft);
+  color: var(--accent);
+}
+#goalBoard .ge-port {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  max-width: none;
+  padding: 0;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  font-size: 23px;
+  line-height: 1;
+  background: var(--accent);
+  color: white;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 1px 5px #24176030;
+}
+.ge-port:hover {
+  outline: 2px solid var(--accent);
+}
+.gc-links .ge-preview {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.ge-dialog {
+  width: min(540px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.ge-dialog form {
+  padding: 0 clamp(16px, 4vw, 26px) 18px;
+}
+.ge-head,
+.ge-foot {
+  position: sticky;
+  z-index: 1;
+  background: var(--paper);
+  flex-wrap: nowrap;
+}
+.ge-head {
+  top: 0;
+  justify-content: space-between;
+  padding: 18px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ge-head h2 {
+  margin: 0;
+  font-size: 21px;
+}
+.ge-head button {
+  font-size: 22px;
+  padding: 6px 12px;
+}
+.ge-foot {
+  bottom: 0;
+  padding: 14px 0 4px;
+  justify-content: end;
+  border-top: 1px solid var(--line);
+}
+.ge-foot .primary {
+  margin: 0;
+  width: auto;
+}
+.ge-dialog fieldset {
+  margin: 14px 0;
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.ge-dialog label,
+.ge-dialog small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  margin: 10px 0;
+}
+.ge-dialog :is(input:not([type='checkbox']), textarea, select) {
+  display: block;
+  width: 100%;
+  margin: 5px 0 0;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--paper);
+}
+.ge-dialog textarea {
+  resize: vertical;
+}
+.ge-row {
+  display: flex;
+  gap: 12px;
+}
+.ge-row label {
+  flex: 1;
+  margin: 0;
+}
+.ge-parents,
+.ge-summary {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.ge-parents:empty,
+.ge-dialog [role='alert']:empty {
+  display: none;
+}
+.ge-parents > div {
+  max-height: 170px;
+  overflow: auto;
+}
+.ge-parents label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  padding: 9px 3px;
+  color: inherit;
+}
+.ge-parents input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.ge-summary p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.ge-dialog [role='alert'] {
+  color: var(--accent);
+}
+.ge-proposal {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin: 6px 0;
+}
+.ge-proposal small {
+  margin-bottom: 0;
+}
+.ge-decisions {
+  justify-content: end;
+}
+@media (max-width: 760px) {
+  .ge-tools button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .ge-tools {
+    gap: 5px;
+  }
+  .gc-stage {
+    height: clamp(310px, calc(100dvh - 350px), 690px);
+  }
+}
+.ge-dialog label:not(:has(input[type='checkbox'])) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  outline: none;
+}
+.ge-dialog label input {
+  position: static;
+  opacity: 1;
+}
+.ge-dialog .ge-parents label {
+  border: 0;
+  border-radius: 8px;
+}
+.ge-dialog .ge-parents input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.ge-dialog .ge-parents label:has(:checked) {
+  font-weight: 700;
+  color: var(--accent);
+}
+.ge-foot .ge-decisions {
+  width: 100%;
+  justify-content: space-between;
+}
+.ge-summary ul {
+  margin: 5px 0;
+  padding-left: 22px;
+}
+.ge-dialog h3 {
+  margin: 12px 0 6px;
+  font-size: 16px;
+}
+.ge-dialog :is(input, textarea, select, button) {
+  scroll-margin-block: 86px;
+}
+@media (max-width: 410px) {
+  .ge-row {
+    display: block;
+  }
+  .ge-row label {
+    margin: 10px 0;
+  }
+  .ge-foot button {
+    padding: 10px;
+    font-size: 14px;
+  }
+}
