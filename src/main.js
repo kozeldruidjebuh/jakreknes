@@ -1,9 +1,11 @@
+import { setupPermissions } from './permissions.js';
 import { $ } from './ui.js';
 import { createSession } from './session.js';
 import { createCalendar } from './calendar.js';
 import { createPlans } from './plans.js';
 const auth = createSession({
   clear() {
+    clearPermissions();
     plans.clear();
     calendar.clear();
   },
@@ -34,4 +36,5 @@ $('showCal').onclick = () => {
 };
 
 $('refresh').onclick = () => save();
+const clearPermissions = setupPermissions(auth, () => save());
 auth.start();

@@ -13,7 +13,12 @@ async function post(path, body, token) {
     signal: AbortSignal.timeout(20000),
   });
   const result = await r.json().catch(() => null);
-  if (!r.ok) throw { status: r.status, reason: result?.code === 'P0001' ? result.message : '' };
+  if (!r.ok)
+    throw {
+      status: r.status,
+      code: result?.code,
+      reason: result?.code === 'P0001' ? result.message : '',
+    };
   return result;
 }
 

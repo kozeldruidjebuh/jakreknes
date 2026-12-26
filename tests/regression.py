@@ -15,7 +15,7 @@ EVENT = dict(id="event", list_id="list", title="Výstava", state="scheduled",
 PLANS = dict(lists=[dict(id="list", name="Kultura")], items=[EVENT], news=[])
 
 
-def scenario(browser, role, width):
+def scenario(browser, role, width, modern=False):
     page = browser.new_page(viewport={"width": width, "height": 850}, service_workers="block")
     page.set_default_timeout(3500)
     page.clock.set_fixed_time("2030-01-15T08:00:00Z")
@@ -27,6 +27,8 @@ def scenario(browser, role, width):
     replies = {"jr_my_role": role, "jr_calendar_v2": [SLOT], "jr_slot_ideas": [],
                "jr_plans": PLANS, "logout": {}, "jr_add_slot": "added", "jr_book_slot": "slot"}
 
+    rights = dict(flags=[False, True, True, False], version=0, pending=None, mine=None)
+
     def intercept(route):
         req = route.request
         if req.url.startswith(SITE):
@@ -34,7 +36,7 @@ def scenario(browser, role, width):
             if path == "index.html" or (ROOT / "src" / Path(path).name == ROOT / path):
                 return route.fulfill(path=ROOT / path)
         name = urlsplit(req.url).path.split("/")[-1]
-        if req.method != "POST" or name not in {*replies, "calendar-login"}:
+        if req.method != "POST" or name not in {*replies, "calendar-login", "jr_permissions", "jr_calendar_v3"}:
             errors.append(name)
             return route.abort()
         data = req.post_data_json
@@ -44,7 +46,18 @@ def scenario(browser, role, width):
         else:
             if req.headers.get("authorization") != "Bearer fake":
                 errors.append("missing test session")
-            result = replies[name]
+            if name == "jr_calendar_v3":
+                if not modern:
+                    return route.fulfill(status=404, json={"code": "PGRST202"})
+                result = dict(rights=rights, slots=[dict(SLOT, own=role == "gabriela")])
+            elif name == "jr_permissions":
+                if data["p_action"] == "propose":
+                    rights.update(version=1, pending=data["p_flags"], mine=True)
+                if data["p_action"] == "accept":
+                    rights.update(version=2, flags=rights["pending"], pending=None, mine=None)
+                result = rights
+            else:
+                result = replies[name]
         if name in ("jr_add_slot", "jr_book_slot"):
             replies["jr_calendar_v2"] = None
         return route.fulfill(status=503 if result is None else 200, json=result if result is not None else {})
@@ -60,6 +73,32 @@ def scenario(browser, role, width):
     expect(loc("#detail article")).to_have_count(2)
     assert loc("#detail").inner_text().count("Výstava") == 1
     assert page.evaluate("getComputedStyle(document.querySelector('#grid')).display") == "grid"
+    if modern:
+        page.click("#permissions")
+        page.select_option("#rights select", index=1)
+        page.click("[data-op=propose]")
+        expect(loc("[data-op=withdraw]")).to_be_visible()
+        expect(loc("[data-op=accept]")).to_have_count(0)
+        assert ("jr_permissions", {"p_action": "propose", "p_version": 0,
+                                    "p_flags": [True]*4}) in calls
+        assert page.evaluate("rightsContent.scrollWidth <= rightsContent.clientWidth")
+        page.click("#closeRights")
+        expect(loc("#permissions")).to_contain_text("návrh")
+        expect(loc("#add")).to_have_count(int(role == "gabriela"))
+        # Simulate receiving a proposal from the other member.
+        rights["mine"] = False
+        page.click("#permissions")
+        page.click("[data-op=accept]")
+        expect(loc("#rightsMessage")).to_have_text("Změna platí.")
+        page.click("#closeRights")
+        expect(loc("#add")).to_be_visible()
+        expect(loc("[data-id=slot]")).to_have_text("Odebrat" if role == "gabriela" else "Vybrat")
+        assert ("jr_permissions", {"p_action": "accept", "p_version": 1}) in calls
+        assert not errors and not page.evaluate("violations"), errors
+        page.close()
+        print(role, width, "permissions OK")
+        return
+    expect(loc("#permissions")).to_be_hidden()
     assert ("jr_calendar_v2", {"p_from": "2029-12-31T23:00:00.000Z",
                                "p_to": "2030-01-31T23:00:00.000Z"}) in calls
 
@@ -127,4 +166,5 @@ if __name__ == "__main__":
         for user in ("daniel", "gabriela"):
             for size in (390, 1366):
                 scenario(browser, user, size)
+                scenario(browser, user, size, modern=True)
         browser.close()
