@@ -11,6 +11,7 @@ const labels = {
   'occurrence.report': 'Potvrzení průběhu termínu',
   'occurrence.verified': 'Průběh potvrzen oběma',
   'occurrence.missed': 'Termín se nekonal',
+  'booking.omitted': 'Některé nápady byly vynechány',
   'booking.confirm': 'Potvrzená rezervace',
   personal: 'Osobní oznámení',
 };
@@ -183,6 +184,18 @@ export function setupBell(auth, plans, calendar) {
           : response[row.reaction] || 'Přečteno',
       ),
     );
+    if (row.kind === 'booking.omitted') {
+      const info = await auth.rpc('notifications', { p_action: 'booking', p_id: row.id });
+      if (!valid()) return;
+      if (info.omitted?.length) {
+        const list = element('ul', '');
+        for (const name of info.omitted) list.append(element('li', name));
+        body.append(
+          element('p', 'Rezervace platí. Jen pro tento termín se vynechaly následující nápady.'),
+          list,
+        );
+      }
+    }
     const group = row.kind.split('.')[0];
     const target = {
       plan: 'Otevřít plán',
