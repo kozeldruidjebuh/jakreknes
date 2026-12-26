@@ -8,7 +8,7 @@ function revision(value, min = 1) {
   if (!Number.isSafeInteger(value) || value < min) throw new TypeError('Missing revision');
   return value;
 }
-function promiseItem({ visibility, idea, title, note = '' }) {
+export function promiseItem({ visibility, idea, title, note = '' }) {
   if (!['open', 'surprise', 'hidden'].includes(visibility))
     throw new TypeError('Invalid visibility');
   if (idea) {
