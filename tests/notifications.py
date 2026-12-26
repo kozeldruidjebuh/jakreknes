@@ -14,7 +14,7 @@ def scenario(browser, width, role):
                  reaction="pending" if i in (1,3) else "none", resolved_at=None)
             for i,k in enumerate(["plan.propose","booking.confirm","rights.propose","plan.update"],1)]
     rights = dict(flags=[False,True,True,False],version=1,pending=[True]*4,mine=False)
-    prefs = dict(categories=["proposals","bookings","rights"],revision=0)
+    prefs = dict(discreet=False,categories=["proposals","bookings","rights"],revision=0)
     booking = dict(SLOT,id=rows[1]["object_id"], booked=True, activities=["Film"],location="Doma",
                    starts_at="2030-02-11T09:00:00Z",ends_at="2030-02-11T11:00:00Z")
     def route(r):
@@ -35,10 +35,12 @@ def scenario(browser, width, role):
         elif name=="jr_permissions":
             assert action=="read"
             out=rights
-        elif name=="jr_mail_choices":
+        elif name=="jr_mail_settings" and width==320:
+            return r.fulfill(status=404,json={"code":"PGRST202"})
+        elif name in ("jr_mail_choices","jr_mail_settings"):
             if data:
                 assert data["p_revision"]==prefs["revision"]
-                prefs.update(categories=data["p_categories"],revision=prefs["revision"]+1)
+                prefs.update(discreet=data.get("p_discreet",False),categories=data["p_categories"],revision=prefs["revision"]+1)
             out=prefs
         elif name in ("jr_inbox","jr_notifications"):
             assert action in ("count","seen","seen_all","page","booking")
@@ -74,13 +76,16 @@ def scenario(browser, width, role):
     expect(p.locator("#badge")).to_be_hidden()
     assert rows[0]["reaction"]=="pending"
     p.click("text=E-maily")
-    expect(p.locator("#alerts label")).to_have_count(4)
+    expect(p.locator("#alerts label")).to_have_count(4 if width==320 else 5)
     check_layout()
+    if width!=320:
+        p.check("#discreet")
     shot("volby")
     p.click("text=Změny plánů")
     p.click("text=Uložit výběr")
     expect(p.locator("#alertStatus")).to_contain_text("uložen")
-    assert "updates" in prefs["categories"]
+    assert "updates" in prefs["categories"] and len(prefs["categories"])==4
+    assert prefs["discreet"]==(width!=320)
     p.click("text=Všechna oznámení")
     p.locator(".alertRow").first.click()
     p.click("text=Otevřít plán")
@@ -90,6 +95,9 @@ def scenario(browser, width, role):
     p.click("text=Zobrazit rezervaci")
     expect(p.locator("#detail article")).to_be_focused()
     expect(p.locator("#month")).to_contain_text("Únor")
+    with p.expect_download() as download:
+        p.click("[data-export]")
+    assert rows[1]["object_id"]+"@jakreknes.cz" in download.value.path().read_text()
     p.click("#bell")
     p.locator(".alertRow").nth(2).click()
     p.click("text=Otevřít oprávnění")

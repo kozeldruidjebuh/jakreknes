@@ -235,13 +235,17 @@ export function setupBell(auth, plans, calendar) {
     card.scrollIntoView({ block: 'center' });
   }
   async function prefs(valid) {
-    const current = await auth.rpc('mail_choices', {});
+    let endpoint = 'mail_settings',
+      current;
+    try {
+      current = await auth.rpc(endpoint, {});
+    } catch (error) {
+      if (error.status !== 404 || error.code !== 'PGRST202') throw error;
+      endpoint = 'mail_choices';
+      current = await auth.rpc(endpoint, {});
+    }
     if (!valid()) return;
-    view(
-      'E-maily',
-      back(),
-      element('p', 'Která oznámení chceš dostávat také e-mailem? Ve zvonečku zůstanou všechna.'),
-    );
+    view('E-maily', back(), element('p', 'Co chceš dostávat i e-mailem?'));
     for (const [key, text] of Object.entries(categories)) {
       const label = element('label', text);
       const input = document.createElement('input');
@@ -251,13 +255,29 @@ export function setupBell(auth, plans, calendar) {
       label.prepend(input);
       body.append(label);
     }
+    const mode = document.createElement('input');
+    if (endpoint === 'mail_settings') {
+      const label = element('label', 'Diskrétní e-maily');
+      mode.type = 'checkbox';
+      mode.checked = current.discreet;
+      mode.id = 'discreet';
+      label.prepend(mode);
+      body.append(
+        element('h3', 'Obsah zpráv'),
+        label,
+        element('p', 'Jen upozornění s odkazem, bez podrobností a příloh.'),
+      );
+    }
     body.append(
-      element('p', 'Přihlašovací kódy budou chodit vždy.'),
+      element('p', 'Přihlašovací kódy chodí vždy.'),
       button(
         'Uložit výběr',
         async (ok) => {
-          const chosen = [...body.querySelectorAll('input:checked')].map((i) => i.value);
-          const saved = await auth.rpc('mail_choices', {
+          const chosen = [...body.querySelectorAll('input:checked:not(#discreet)')].map(
+            (i) => i.value,
+          );
+          const saved = await auth.rpc(endpoint, {
+            ...(endpoint === 'mail_settings' ? { p_discreet: mode.checked } : {}),
             p_categories: chosen,
             p_revision: current.revision,
           });

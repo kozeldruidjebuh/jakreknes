@@ -1,3 +1,4 @@
+import { calendarFile } from './ics.js';
 import { capabilities, loadCalendar } from './permissions.js';
 import { $, title, escapeText, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
@@ -305,6 +306,8 @@ export function createCalendar(auth, planView) {
         h +=
           '<button data-id="' + s.id + '">' + (manage ? 'Odebrat' : 'Vybrat') + '</button></div>';
       if (!s.plan) h += '<small>' + s.allowed.join(' · ') + '</small>';
+      if (s.booked && /^[a-f0-9-]{36}$/i.test(s.id))
+        h += '<p><button data-export="' + s.id + '">Stáhnout termín (.ics)</button></p>';
       h += linked(s, manage) + '</article>';
     }
     if (rights.offer && selected >= dateKey(now()))
@@ -316,6 +319,16 @@ export function createCalendar(auth, planView) {
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
+    for (const button of box.querySelectorAll('[data-export]'))
+      button.onclick = () => {
+        const slot = list.find((item) => item.id === button.dataset.export);
+        const file = calendarFile({ ...slot.exportData, title: slot.plan, place: slot.place });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
+        link.download = 'termin.ics';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      };
     bindLinks(box, list);
     if ($('add')) {
       $('overnight').onclick = () => {
@@ -443,6 +456,13 @@ export function createCalendar(auth, planView) {
       return {
         id: s.id,
         booked: s.booked,
+        exportData: {
+          object: s.id,
+          rev: s.rev ?? 0,
+          created: new Date().toISOString(),
+          start: s.starts_at,
+          end: s.ends_at,
+        },
         own: snapshot.rights ? s.own : auth.role === 'Gabriela',
         event: s.state === 'scheduled',
         future: Date.parse(s.ends_at) > Date.now(),
