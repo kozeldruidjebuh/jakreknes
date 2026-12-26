@@ -752,3 +752,75 @@ body.checking #activities {
 #activities p {
   font-size: 14px;
 }
+.offer-heading,
+#offerConflicts:not(:empty) {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 750;
+  margin: 14px 0;
+}
+.offer-author,
+.offer-help,
+.offer-item small,
+#offerConflicts {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.offer-author {
+  font-weight: 750;
+  color: var(--muted);
+  margin: 7px 0;
+}
+#offerConflicts ul {
+  padding-left: 17px;
+  margin: 6px 0 0;
+  font-weight: 550;
+}
+.offer-item {
+  margin: 14px 0;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.offer-item legend {
+  font-weight: 800;
+  max-width: 100%;
+  padding: 0 6px;
+}
+.offer-item .ib-copy {
+  font-size: 14px;
+  padding: 12px;
+}
+.offer-item .ib-copy h3 {
+  display: none;
+}
+.offer-choices {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+.offer-choices label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 10px;
+  border-radius: 11px;
+}
+.offer-choices input {
+  position: static;
+  opacity: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#book {
+  scroll-margin: 20px;
+}

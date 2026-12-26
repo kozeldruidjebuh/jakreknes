@@ -1,3 +1,11 @@
+import {
+  offerAuthor,
+  collisions,
+  decisionFields,
+  decisions,
+  fillDecisions,
+  intersects,
+} from './offers.js';
 import { occurrenceLabel } from './occurrences.js';
 import { activityChoices } from './activities.js';
 import { calendarFile } from './ics.js';
@@ -169,12 +177,20 @@ export function createCalendar(auth, planView) {
     if (a >= b) return warn('Konec musí být později než začátek.');
     if (s && (a < s.date + s.start || b > s.endDate + s.end))
       return warn('Vyber čas v nabízeném intervalu.');
-    if (!s && slots.some((t) => t.date + t.start < b && t.endDate + t.end > a))
+    if (
+      !s &&
+      slots.some(
+        (t) =>
+          (!alternatives || t.booked) &&
+          intersects(t, { date, start, endDate: b.slice(0, 10), end: b.slice(10) }),
+      )
+    )
       return warn('Termíny se překrývají.');
     return { date, endDate, start, end };
   }
   const catalog = ['Chill', 'Film', 'Jídlo', 'Přespání', 'Sex', 'Jiné'];
-  let settings = null;
+  let settings = null,
+    alternatives = false;
   function offerChoices(selected = settings?.defaults) {
     return activityChoices(
       settings
@@ -319,9 +335,10 @@ export function createCalendar(auth, planView) {
     );
   }
   function proposals(s) {
+    if (alternatives) return decisionFields(s.extras || []);
     if (!s.extras?.length) return '';
     return (
-      '<h3>Gabrieliny návrhy · volitelné</h3><div class="options">' +
+      '<h3>Návrhy k termínu · volitelné</h3><div class="options">' +
       s.extras
         .map(
           (x) =>
@@ -373,6 +390,8 @@ export function createCalendar(auth, planView) {
       else
         h +=
           '<button data-id="' + s.id + '">' + (manage ? 'Odebrat' : 'Vybrat') + '</button></div>';
+      if (s.author && !s.booked)
+        h += '<div class="offer-author">Nabízí ' + safe(s.author) + '</div>';
       if (!s.plan)
         h +=
           '<small class="available statusTag">＋ Volno</small> ' +
@@ -391,6 +410,9 @@ export function createCalendar(auth, planView) {
     if (rights.offer && selected >= dateKey(now()))
       h +=
         '<form id="add"><h3>Přidat volný čas</h3>' +
+        (alternatives
+          ? '<p class="offer-help">Volné nabídky se mohou překrývat. Potvrzené termíny zůstávají obsazené.</p>'
+          : '') +
         interval() +
         '<h3>Co chceš nabídnout?</h3>' +
         '<div id="offerChoices">' +
@@ -475,15 +497,57 @@ export function createCalendar(auth, planView) {
             .forEach((el) => el.classList.toggle('chosen', el === b));
           const s = list.find((t) => t.id === id);
           $('booking').innerHTML =
-            '<form id="book"><h3>Od kdy do kdy?</h3>' +
+            '<form id="book">' +
+            (alternatives
+              ? '<div class="offer-heading">Nabízí ' +
+                safe(s.author) +
+                ' · ' +
+                rangeText(s) +
+                '</div>'
+              : '') +
+            '<h3>Od kdy do kdy?</h3>' +
             interval(s) +
             '<h3>Co podnikneme?</h3>' +
             options('activity', s.allowed, s.other) +
             proposals(s) +
             '<h3>Kde?</h3>' +
             options('place', ['Vršovice', 'Braník', 'Jiné']) +
-            '<button class="primary">Závazně rezervovat</button></form>';
+            (alternatives ? '<div role="status" id="offerConflicts"></div>' : '') +
+            '<button type="submit" class="primary">Závazně rezervovat</button></form>';
+          const form = $('book');
+          function preview() {
+            if (!alternatives) return;
+            const notice = $('offerConflicts');
+            try {
+              const overlapping = collisions(slots, s, new FormData(form));
+              notice.innerHTML = overlapping.length
+                ? '<strong>Tyto další nabídky přestanou platit celé</strong><ul>' +
+                  overlapping
+                    .map(
+                      (x) =>
+                        '<li>' +
+                        safe(x.author) +
+                        ' · ' +
+                        rangeText(x) +
+                        ' · ' +
+                        safe(x.allowed.map((v) => (v === 'Jiné' ? x.other : v)).join(', ')) +
+                        '</li>',
+                    )
+                    .join('') +
+                  '</ul>'
+                : '';
+            } catch {
+              notice.textContent =
+                'Zkontroluj datum a čas. Při změně času vyber jednoznačnou hodinu.';
+            }
+          }
+          if (alternatives) {
+            preview();
+            fillDecisions(form, s, planView.browser.describe);
+            form.scrollIntoView({ block: 'start' });
+          }
           $('book').onchange = () => {
+            preview();
             for (const type of ['place', 'activity']) {
               const field = $(type + 'Other');
               field.hidden = !new FormData($('book')).getAll(type).includes('Jiné');
@@ -493,6 +557,7 @@ export function createCalendar(auth, planView) {
           };
           $('book').onsubmit = (e) => {
             e.preventDefault();
+            if (e.target.querySelector('button[type=submit]').disabled) return;
             const data = new FormData(e.target);
             const values = (type) =>
               data.getAll(type).map((v) => (v === 'Jiné' ? $(type + 'Other').value.trim() : v));
@@ -504,13 +569,32 @@ export function createCalendar(auth, planView) {
             if (!activities.length || activities.includes('') || !place)
               return warn('Vyplň aktivity i místo.');
             const range = readInterval(data, s);
-            if (range && confirm('Závazně rezervovat termín? Rezervaci nelze zrušit.'))
+            if (!range) return;
+            let response = {};
+            try {
+              utc(range.date, range.start);
+              utc(range.endDate, range.end);
+              if (alternatives) response = decisions(s, data);
+            } catch (error) {
+              return warn(error.reason || 'Zkontroluj obsah nabídky.');
+            }
+            if (
+              confirm(
+                alternatives
+                  ? 'Závazně rezervovat vybraný čas? Ostatní překrývající se nabídky přestanou platit celé.'
+                  : 'Závazně rezervovat termín? Rezervaci nelze zrušit.',
+              )
+            )
               save({
-                action: s.extras?.length ? 'choose' : 'book',
+                action: alternatives ? 'accept' : s.extras?.length ? 'choose' : 'book',
                 id,
                 ...range,
                 choices: {
-                  ...(s.extras?.length ? { p_selected: data.getAll('proposal') } : {}),
+                  ...(alternatives
+                    ? response
+                    : s.extras?.length
+                      ? { p_selected: data.getAll('proposal') }
+                      : {}),
                   p_activities: data.getAll('activity'),
                   p_location: data.get('place'),
                   p_activity_other: $('activityOther').value.trim() || null,
@@ -540,6 +624,7 @@ export function createCalendar(auth, planView) {
         ]);
     if (!auth.current || session !== auth.current) return;
     rights = capabilities(auth.role, snapshot.rights);
+    alternatives = snapshot.alternatives === true;
     settings = snapshot.catalog ?? null;
     $('openActivities').hidden = !settings;
     const data = snapshot.slots;
@@ -568,6 +653,8 @@ export function createCalendar(auth, planView) {
       return {
         id: s.id,
         booked: s.booked,
+        version: s.offer_version,
+        author: offerAuthor(s.author),
         exportData: {
           object: s.id,
           rev: s.rev ?? 0,
@@ -616,7 +703,7 @@ export function createCalendar(auth, planView) {
       await calendar();
       if (session !== auth.current) return;
       draw();
-      msg.textContent = ['book', 'choose'].includes(q.action)
+      msg.textContent = ['book', 'choose', 'accept'].includes(q.action)
         ? 'Rezervace je potvrzená.'
         : saved
           ? 'Uloženo.'
@@ -668,6 +755,7 @@ export function createCalendar(auth, planView) {
     },
     clear() {
       settings = null;
+      alternatives = false;
       $('openActivities').hidden = true;
       rights = { offer: false, book: false };
       slots = [];

@@ -838,6 +838,9 @@ export function createBrowser(auth, legacy) {
     clear,
     pick,
     open,
+    async describe(row) {
+      return readIdea(row, await definition(row), false);
+    },
     async attachment(row) {
       const body = modal('Sjednaný obsah');
       await run(body, async () => {
