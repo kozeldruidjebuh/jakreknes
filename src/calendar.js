@@ -1,3 +1,4 @@
+import { occurrenceLabel } from './occurrences.js';
 import { activityChoices } from './activities.js';
 import { calendarFile } from './ics.js';
 import { capabilities, loadCalendar } from './permissions.js';
@@ -9,6 +10,14 @@ export function createCalendar(auth, planView) {
     selected,
     month,
     busy = false;
+  document.addEventListener('occurrencechange', ({ detail: change }) => {
+    const slot = slots.find((s) => s.occurrence?.id === change.id);
+    if (slot) {
+      slot.occurrence.status = change.status;
+      const button = $('detail').querySelector('[data-occurrence="' + change.id + '"]');
+      if (button) button.textContent = occurrenceLabel(slot.occurrence);
+    }
+  });
   function reset() {
     selected = dateKey(now());
     month = day(selected);
@@ -370,6 +379,13 @@ export function createCalendar(auth, planView) {
           safe(s.allowed.map((v) => (v === 'Jiné' ? s.other : v)).join(' · '));
       if (s.booked && /^[a-f0-9-]{36}$/i.test(s.id))
         h += '<p><button data-export="' + s.id + '">Stáhnout termín (.ics)</button></p>';
+      if (s.occurrence?.ready)
+        h +=
+          '<button type="button" data-occurrence="' +
+          safe(s.occurrence.id) +
+          '">' +
+          safe(occurrenceLabel(s.occurrence)) +
+          '</button>';
       h += linked(s, manage) + '</article>';
     }
     if (rights.offer && selected >= dateKey(now()))
@@ -417,6 +433,8 @@ export function createCalendar(auth, planView) {
         planView.browser.attachment(
           list.flatMap((s) => s.extras || []).find((x) => x.id === b.dataset.snapshot),
         );
+    for (const b of box.querySelectorAll('[data-occurrence]'))
+      b.onclick = () => planView.browser.occurrence(b.dataset.occurrence);
     bindLinks(box, list);
     if ($('add')) {
       $('overnight').onclick = () => {
@@ -559,6 +577,9 @@ export function createCalendar(auth, planView) {
         },
         own: snapshot.rights ? s.own : auth.role === 'Gabriela',
         event: s.state === 'scheduled',
+        occurrence: snapshot.occurrences?.find(
+          (o) => o.source === s.id && o.origin === (s.state === 'scheduled' ? 'plan' : 'slot'),
+        ),
         future: Date.parse(s.ends_at) > Date.now(),
         extras: extrasReady ? extras.filter((x) => x.slot_id === s.id) : null,
         allowed,

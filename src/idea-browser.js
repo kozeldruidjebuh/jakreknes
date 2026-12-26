@@ -1,3 +1,4 @@
+import { showOccurrence, occurrenceLabel } from './occurrences.js';
 import { safe } from './ui.js';
 import { createIdeas } from './ideas.js';
 import {
@@ -14,6 +15,8 @@ import {
 
 const states = {
   open: 'Otevřené',
+  done: 'Splněné',
+  missed: 'Neproběhlo',
   scheduled: 'Naplánované',
   archived: 'Archiv',
   declined: 'Odmítnuté',
@@ -490,6 +493,7 @@ export function createBrowser(auth, legacy) {
           button('copy', 'Kopírovat') +
           (row.state !== 'scheduled' ? button('move', 'Přesunout') : '') +
           button('history', 'Historie') +
+          (row.has_occurrences ? button('occurrence', 'Termíny a uskutečnění') : '') +
           (row.legacy ? button('legacy', 'Plánování termínu') : '') +
           (!row.private && row.state === 'open' && !timed ? button('archive', 'Archivovat') : '') +
           '</div>');
@@ -498,6 +502,7 @@ export function createBrowser(auth, legacy) {
         close();
         pick(row);
       },
+      occurrence: () => occurrenceList(row.id),
       yes: () => done(api.interest(row, true)),
       no: () => done(api.interest(row, false)),
       edit: () => edit(list, row),
@@ -764,6 +769,61 @@ export function createBrowser(auth, legacy) {
     await display('', row);
     return !!active;
   }
+  async function occurrenceList(id, offset = 0) {
+    const rows = await auth.rpc('occurrence', { p_action: 'idea', p_data: { id, offset } });
+    const root = modal('Termíny a uskutečnění');
+    root.innerHTML =
+      rows
+        .slice(0, 20)
+        .map((r, index) => {
+          const date = new Date(r.starts_at).toLocaleString('cs-CZ', {
+            timeZone: 'Europe/Prague',
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          });
+          const state =
+            r.status === 'planned'
+              ? 'Bez potvrzení průběhu'
+              : r.status === 'verified' && !r.performed
+                ? 'Nápad vynechán'
+                : occurrenceLabel(r);
+          return (
+            '<button class="oc-entry" type="button" data-do="open" data-index="' +
+            index +
+            '">' +
+            safe(date) +
+            '<small>' +
+            safe(state) +
+            '</small></button>'
+          );
+        })
+        .join('') +
+      (offset ? button('prev', 'Předchozí') : '') +
+      (rows.length > 20 ? button('next', 'Další') : '');
+    if (!rows.length) root.textContent = 'Žádné dostupné termíny.';
+    actions(root, {
+      open: (b) => occurrence(rows[b.dataset.index].id),
+      prev: () => occurrenceList(id, offset - 20),
+      next: () => occurrenceList(id, offset + 20),
+    });
+  }
+  function occurrence(id) {
+    return showOccurrence(
+      {
+        auth,
+        modal,
+        run,
+        definition,
+        changed(row) {
+          document.dispatchEvent(
+            new CustomEvent('occurrencechange', { detail: { id: row.id, status: row.status } }),
+          );
+          if (!document.getElementById('board').hidden) display();
+        },
+      },
+      id,
+    );
+  }
   function clear() {
     sequence++;
     close();
@@ -774,6 +834,7 @@ export function createBrowser(auth, legacy) {
   }
   return {
     display,
+    occurrence,
     clear,
     pick,
     open,

@@ -8,6 +8,9 @@ const labels = {
   'rights.accept': 'Oprávnění byla změněna',
   'rights.decline': 'Návrh oprávnění byl odmítnut',
   'rights.withdraw': 'Návrh oprávnění byl stažen',
+  'occurrence.report': 'Potvrzení průběhu termínu',
+  'occurrence.verified': 'Průběh potvrzen oběma',
+  'occurrence.missed': 'Termín se nekonal',
   'booking.confirm': 'Potvrzená rezervace',
   personal: 'Osobní oznámení',
 };
@@ -184,12 +187,18 @@ export function setupBell(auth, plans, calendar) {
     const target = {
       plan: 'Otevřít plán',
       booking: 'Zobrazit rezervaci',
+      occurrence: 'Zkontrolovat průběh',
       rights: 'Otevřít oprávnění',
     }[group];
     if (target && Object.hasOwn(labels, row.kind))
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'occurrence') {
+      dialog.close();
+      await plans.browser.occurrence(row.object_id);
+      return;
+    }
     if (group === 'rights') {
       const state = await auth.rpc('permissions', { p_action: 'read' });
       if (!valid()) return;
