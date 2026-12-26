@@ -75,7 +75,7 @@ $('refresh').onclick = () => {
 const clearPermissions = setupPermissions(auth, () => save());
 const tasks = createTaskBoard(auth, () => bell.refresh(), plans.browser);
 $('showTasks').onclick = () => tasks.open();
-const bell = setupBell(auth, plans, calendar, tasks);
+const bell = setupBell(auth, plans, calendar, tasks, () => goals);
 const goals = createGoalCanvas(auth, () => bell.refresh());
 $('showGoals').onclick = () => {
   if (!leaveTasks() || !tasks.canOpen()) return;
