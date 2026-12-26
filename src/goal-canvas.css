@@ -1,0 +1,301 @@
+body.checking #goalBoard {
+  visibility: hidden;
+}
+#goalBoard {
+  padding: 24px 0;
+}
+#goalBoard * {
+  min-width: 0;
+}
+.gc-bar,
+.gc-line,
+.gc-mode,
+.gc-controls,
+.gc-title,
+.gc-parent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gc-bar,
+.gc-line {
+  justify-content: space-between;
+}
+.gc-bar {
+  margin-bottom: 18px;
+}
+.gc-bar select {
+  max-width: min(100%, 480px);
+  min-height: 44px;
+  text-overflow: ellipsis;
+}
+.gc-mode {
+  flex: none;
+  white-space: nowrap;
+  padding: 4px;
+  background: var(--line);
+  border-radius: 14px;
+  gap: 2px;
+}
+.gc-mode button {
+  border: 0;
+  flex: 1 auto;
+  background: transparent;
+  color: var(--muted);
+}
+.gc-mode [aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: 0 2px 6px #18143312;
+}
+.gc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(275px, 24vw, 360px);
+  gap: 22px;
+  align-items: start;
+}
+.gc-stage,
+.gc-detail {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 4px 18px #24185008;
+  background: var(--paper);
+}
+.gc-stage {
+  height: clamp(410px, calc(100dvh - 270px), 850px);
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background-image: radial-gradient(var(--line) 1.2px, transparent 1.35px);
+  background-size: 19px 19px;
+}
+.gc-stage:active {
+  cursor: grabbing;
+}
+.gc-world,
+.gc-links,
+.gc-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.gc-world {
+  width: 1px;
+  height: 1px;
+}
+.gc-links {
+  overflow: visible;
+  pointer-events: none;
+}
+.gc-links > path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 70%, var(--paper));
+  stroke-width: 2.4;
+}
+.gc-links marker path {
+  fill: var(--accent);
+}
+#goalBoard .gc-node {
+  width: 204px;
+  max-width: none;
+  height: 144px;
+  text-align: left;
+  background: var(--paper);
+  padding: 12px 15px;
+  display: grid;
+  grid-template-rows: 34px 40px 18px 6px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 4px 13px #1713310a;
+  overflow: hidden;
+}
+#goalBoard .gc-node[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#goalBoard .gc-node:is(:focus-visible, :hover) {
+  border-color: var(--accent);
+  z-index: 2;
+}
+.gc-node strong {
+  align-self: center;
+  line-height: 20px;
+  font-size: 15px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.gc-moving .gc-node {
+  cursor: move;
+}
+.gc-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--accent);
+}
+.gc-icon.gc-side {
+  color: #925000;
+  background: #ffefd1;
+}
+.gc-icon.gc-done {
+  color: var(--green);
+  background: var(--mint);
+}
+#goalBoard small,
+#gc-help {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+#goalBoard progress {
+  width: 100%;
+  height: 6px;
+  display: block;
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--accent);
+}
+#goalBoard progress::-webkit-progress-bar {
+  background: var(--line);
+}
+#goalBoard progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 8px;
+}
+#goalBoard progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.gc-controls {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  gap: 6px;
+  cursor: default;
+}
+.gc-controls button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.gc-controls output {
+  font-size: 13px;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--muted);
+  border-radius: 6px;
+}
+.gc-detail {
+  padding: 21px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 14px 90px;
+}
+.gc-detail h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.gc-detail h4 {
+  margin: 18px 0 12px;
+}
+.gc-detail p {
+  white-space: pre-wrap;
+}
+.gc-title {
+  margin-bottom: 14px;
+}
+.gc-tag {
+  color: var(--accent);
+  background: var(--soft);
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  font-weight: 700;
+}
+.gc-parent {
+  width: 100%;
+  text-align: left;
+  margin-top: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gc-parent svg {
+  flex: none;
+  color: var(--accent);
+}
+.gc-status:not(:empty) {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  color: var(--accent);
+  font-size: 13px;
+}
+.gc-status:not(:empty):has(button) {
+  pointer-events: auto;
+  background: var(--paper);
+  padding: 10px;
+}
+.gc-empty {
+  text-align: center;
+}
+@media (max-width: 1000px) {
+  .gc-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .gc-stage {
+    height: clamp(370px, calc(100dvh - 310px), 680px);
+  }
+}
+@media (max-width: 760px) {
+  #goalBoard {
+    padding: 14px 0;
+  }
+  .gc-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+  .gc-bar select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .gc-mode button {
+    padding: 8px;
+  }
+  .gc-stage {
+    height: clamp(330px, calc(100dvh - 296px), 690px);
+  }
+  #tabs button {
+    min-width: 0;
+  }
+  #tabs button span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 370px) {
+  #tabs button {
+    font-size: 11px;
+  }
+}
