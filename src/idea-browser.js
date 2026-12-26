@@ -807,7 +807,7 @@ export function createBrowser(auth, legacy) {
       next: () => occurrenceList(id, offset + 20),
     });
   }
-  function occurrence(id) {
+  function occurrence(id, focus) {
     return showOccurrence(
       {
         auth,
@@ -822,6 +822,7 @@ export function createBrowser(auth, legacy) {
         },
       },
       id,
+      focus,
     );
   }
   function clear() {

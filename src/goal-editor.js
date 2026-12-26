@@ -19,7 +19,7 @@ const icons = {
 };
 const gates = { all: 'Všechny předchozí cíle', any: 'Alespoň jeden z nich' };
 const paths = { main: 'Hlavní cesta', side: 'Vedlejší větev' };
-const options = (entries, active) =>
+export const options = (entries, active) =>
   Object.entries(entries)
     .map(
       ([v, label]) =>
@@ -62,13 +62,14 @@ export function placement(nodes, parents, point) {
   throw new Error('No room');
 }
 
-async function sources(rpc, kind) {
+export async function sources(rpc, kind, id) {
   if (kind === 'manual') return {};
   if (kind === 'idea') {
     const result = {};
     for (let offset = 0; ;) {
       const { rows, count } = await rpc('browser', {
         p_scope: 'items',
+        ...(id ? { p_id: id } : {}),
         p_offset: offset,
         p_filters: { private: false },
       });
@@ -347,7 +348,7 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
         if (r.kind === 'manual') return true;
         const label = blocks[i].querySelector('[data-source]');
         try {
-          const items = await sources(rpc, r.kind);
+          const items = await sources(rpc, r.kind, r.source);
           label.textContent = items[r.source] || 'Zdroj už není dostupný';
           return Object.hasOwn(items, r.source) || n !== p.candidate;
         } catch {
