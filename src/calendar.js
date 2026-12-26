@@ -1,3 +1,4 @@
+import { changePanel, bindChanges } from './booking-changes.js';
 import {
   offerAuthor,
   collisions,
@@ -15,6 +16,7 @@ import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
   const { logout, rpc } = auth;
   let slots = [],
+    records = [],
     selected,
     month,
     busy = false;
@@ -31,6 +33,21 @@ export function createCalendar(auth, planView) {
     month = day(selected);
     month.setDate(1);
   }
+  function cancelled(key) {
+    return records.filter(
+      (c) =>
+        c.state === 'cancelled' &&
+        covers(
+          {
+            plan: true,
+            date: wall(c.body.start).slice(0, 10),
+            endDate: wall(c.body.end).slice(0, 10),
+            end: wall(c.body.end).slice(11),
+          },
+          key,
+        ),
+    );
+  }
   function draw() {
     $('month').textContent = title(fmt(month, { month: 'long', year: 'numeric' }));
     const d = new Date(month);
@@ -44,20 +61,31 @@ export function createCalendar(auth, planView) {
       const key = dateKey(d),
         list = slots.filter((s) => covers(s, key));
       const active = key === selected;
-      const chips = list
-        .slice(0, 2)
-        .map(
-          (s) =>
-            '<span class="chip ' +
-            (s.booked ? 'confirmed' : 'available') +
-            '">' +
-            (s.booked ? '✓ ' + safe(s.plan || 'Potvrzeno') : '＋ Volno') +
-            '</span>',
+      const flags = [
+        ...(cancelled(key).some(
+          (c) => (!c.mine && !c.ack) || (c.owner && c.restore === 'requested'),
         )
-        .join('');
+          ? ['Zrušeno']
+          : []),
+        ...(list.some((s) => s.record?.proposal) ? ['Změna'] : []),
+      ];
+      const chips =
+        flags.map((t) => '<span class="chip booking-flag">' + t + '</span>').join('') +
+        list
+          .slice(0, 2)
+          .map(
+            (s) =>
+              '<span class="chip ' +
+              (s.booked ? 'confirmed' : 'available') +
+              '">' +
+              (s.booked ? '✓ ' + safe(s.plan || 'Potvrzeno') : '＋ Volno') +
+              '</span>',
+          )
+          .join('');
       const label =
         fmt(day(key), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
         (key === today ? ', dnes' : '') +
+        flags.map((t) => ', ' + t).join('') +
         list.map((s) => (s.booked ? ', potvrzeno' : ', volno')).join('');
       html +=
         '<button data-day="' +
@@ -259,7 +287,7 @@ export function createCalendar(auth, planView) {
   }
   function linked(s, admin) {
     if (s.event || !s.extras) return '';
-    const editable = (s.booked || admin) && s.future;
+    const editable = !s.record && (s.booked || admin) && s.future;
     const links = s.extras
       .map(
         (x) =>
@@ -369,7 +397,10 @@ export function createCalendar(auth, planView) {
           ? ' termíny'
           : ' termínů') +
       ' · Praha</p>';
-    if (!list.length) h += '<p>Na tenhle den zatím žádný termín není.</p>';
+    for (const c of cancelled(selected))
+      h += '<div data-slot="' + safe(c.id) + '">' + changePanel(c, rights.offer) + '</div>';
+    if (!list.length && !cancelled(selected).length)
+      h += '<p>Na tenhle den zatím žádný termín není.</p>';
     for (const s of list) {
       const manage = s.own && rights.offer;
       h +=
@@ -405,7 +436,7 @@ export function createCalendar(auth, planView) {
           '">' +
           safe(occurrenceLabel(s.occurrence)) +
           '</button>';
-      h += linked(s, manage) + '</article>';
+      h += linked(s, manage) + changePanel(s.record, rights.offer) + '</article>';
     }
     if (rights.offer && selected >= dateKey(now()))
       h +=
@@ -421,6 +452,19 @@ export function createCalendar(auth, planView) {
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
+    bindChanges(box, records, planView.browser, async (args) => {
+      if (busy) throw { reason: 'Počkej na načtení kalendáře.' };
+      const session = auth.current;
+      await rpc('booking', args);
+      if (session !== auth.current) return;
+      const item = records.find((c) => c.id === args.p_slot);
+      if (args.p_action === 'accept' && item?.proposal) {
+        selected = wall(item.proposal.start).slice(0, 10);
+        month = day(selected);
+        month.setDate(1);
+      }
+      await save();
+    });
     for (const button of box.querySelectorAll('[data-export]'))
       button.onclick = () => {
         const slot = list.find((item) => item.id === button.dataset.export);
@@ -627,6 +671,7 @@ export function createCalendar(auth, planView) {
     alternatives = snapshot.alternatives === true;
     settings = snapshot.catalog ?? null;
     $('openActivities').hidden = !settings;
+    records = snapshot.bookings || [];
     const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
     planView.update(plans);
@@ -653,11 +698,12 @@ export function createCalendar(auth, planView) {
       return {
         id: s.id,
         booked: s.booked,
+        record: records.find((c) => c.id === s.id),
         version: s.offer_version,
         author: offerAuthor(s.author),
         exportData: {
           object: s.id,
-          rev: s.rev ?? 0,
+          rev: records.find((c) => c.id === s.id)?.rev ?? s.rev ?? 0,
           created: new Date().toISOString(),
           start: s.starts_at,
           end: s.ends_at,
@@ -718,6 +764,7 @@ export function createCalendar(auth, planView) {
         return;
       }
       slots = [];
+      records = [];
       draw();
       $('detail').textContent = 'Obnov kalendář pro zobrazení termínů.';
       msg.textContent = saved
@@ -759,6 +806,7 @@ export function createCalendar(auth, planView) {
       $('openActivities').hidden = true;
       rights = { offer: false, book: false };
       slots = [];
+      records = [];
       reset();
       draw();
     },
