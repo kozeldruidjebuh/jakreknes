@@ -1,0 +1,787 @@
+import { safe } from './ui.js';
+import { createIdeas } from './ideas.js';
+import {
+  button,
+  editor,
+  iconSelect,
+  input,
+  readIdea,
+  saveButton,
+  select,
+  symbols,
+  usages,
+} from './idea-fields.js';
+
+const states = {
+  open: 'Otevřené',
+  scheduled: 'Naplánované',
+  archived: 'Archiv',
+  declined: 'Odmítnuté',
+};
+const votes = { yes: 'Mám zájem', no: 'Nemám zájem', pending: 'Čeká na reakci' };
+const visibility = (x) => (x.private ? 'Jen pro mě' : 'Společné');
+const label = (x) => x.name + (x.private ? ' · jen pro mě' : '');
+const byId = (rows) => Object.fromEntries(rows.map((x) => [x.id, label(x)]));
+const target = (x) => ({ parent: x.id, parent_rev: x.rev });
+const ref = (x) => ({ id: x.id, rev: x.rev });
+const errorText = (e) =>
+  e?.reason || 'Změnu se nepodařilo ověřit. Obnov přehled a zkontroluj výsledek.';
+const stance = (r) =>
+  r.private
+    ? 'Jen pro mě'
+    : ['daniel', 'gabriela']
+        .map(
+          (k) =>
+            `<span class="ib-vote ${r[k]}">${k === 'daniel' ? 'Daniel' : 'Gabriela'} ${{ yes: '✓', no: '×', pending: '…' }[r[k]]}<span class="ib-sr"> ${votes[r[k]]}</span></span>`,
+        )
+        .join('');
+const lookup = (defs, r) =>
+  defs.find((d) => d.kind === r.profile.kind && d.version === r.profile.version);
+export function createBrowser(auth, legacy) {
+  const api = createIdeas(auth),
+    lib = api.library;
+  let board,
+    sequence = 0,
+    active,
+    defs = [],
+    groupId,
+    listId;
+  const page = (scope, { parent = null, id = null, offset = 0, query = '', filters = {} } = {}) =>
+    auth.rpc('browser', {
+      p_scope: scope,
+      p_parent: parent,
+      p_id: id,
+      p_query: query,
+      p_offset: offset,
+      p_filters: filters,
+    });
+  async function all(scope, parent, filters) {
+    const rows = [];
+    for (;;) {
+      const result = await page(scope, { parent, offset: rows.length, filters });
+      rows.push(...result.rows);
+      if (!result.rows.length || rows.length >= result.count) return rows;
+    }
+  }
+  async function definition(row) {
+    const session = auth.current;
+    const d = lookup(defs, row) || (await api.templates(row.profile))[0];
+    if (
+      session !== auth.current ||
+      !session ||
+      !d ||
+      d.kind !== row.profile.kind ||
+      d.version !== row.profile.version
+    )
+      throw { reason: 'Tuto verzi šablony se nepodařilo načíst.' };
+    if (!lookup(defs, row)) defs.push(d);
+    return d;
+  }
+  function close() {
+    if (active) {
+      const d = active;
+      active = null;
+      d.close();
+      d.remove();
+    }
+    lib.clear();
+  }
+  function modal(title) {
+    close();
+    const d = document.createElement('dialog');
+    active = d;
+    d.className = 'ib ib-modal';
+    d.setAttribute('aria-label', title);
+    d.innerHTML = `<div class="ib-head"><h2>${safe(title)}</h2><button type="button" aria-label="Zavřít">×</button></div><div class="ib-body"></div><p role="alert"></p>`;
+    d.querySelector('button').onclick = close;
+    d.oncancel = (e) => {
+      e.preventDefault();
+      if (!d.inert) close();
+    };
+    document.body.append(d);
+    d.showModal();
+    return d.querySelector('.ib-body');
+  }
+  async function run(root, fn, lock = true) {
+    if (!root?.isConnected || root.inert) return;
+    const alert =
+      root.querySelector('[role=alert]') || root.closest('.ib')?.querySelector('[role=alert]');
+    if (alert) alert.textContent = '';
+    if (lock) root.inert = true;
+    try {
+      await fn();
+    } catch (e) {
+      if (root.isConnected && alert) {
+        alert.textContent = errorText(e);
+        alert.scrollIntoView({ block: 'nearest' });
+      }
+    } finally {
+      root.inert = false;
+    }
+  }
+  function formDialog(title, markup, callback) {
+    const body = modal(title);
+    body.innerHTML = '<form>' + markup + '</form>';
+    const form = body.querySelector('form');
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      run(active, () => callback(Object.fromEntries(new FormData(form)), form));
+    };
+    return form;
+  }
+  async function done(promise, message = 'Uloženo.') {
+    const d = active;
+    await promise;
+    if (d !== active || !d?.isConnected) return;
+    close();
+    await display(message);
+  }
+  function actions(el, handlers) {
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-do]');
+      if (!b) return;
+      const fn = handlers[b.dataset.do];
+      if (fn) run(el.closest('dialog') || el, () => fn(b));
+    };
+  }
+  const latest = () =>
+    defs.filter((d) => !defs.some((o) => o.kind === d.kind && o.version > d.version));
+  async function edit(list, row) {
+    const d = row ? await definition(row) : null;
+    let submit;
+    const form = formDialog(row ? 'Upravit nápad' : 'Nový nápad', '', () => submit());
+    submit = editor(form, latest(), list, row, d, (draft, changeTemplate) =>
+      done(row ? api.edit(row, draft, { changeTemplate }) : api.create(list, draft)),
+    );
+  }
+  function templates() {
+    const body = modal('Šablony nápadů');
+    const custom = latest().filter((d) => !d.builtin);
+    body.innerHTML =
+      '<p>Každý nápad má název. Další pole můžeš přidat do vlastní šablony.</p>' +
+      button('new', '+ Nová šablona', true) +
+      custom
+        .map(
+          (d, i) =>
+            `<button type="button" data-do="edit" data-index="${i}">${safe(label(d))} · v${d.version}</button>`,
+        )
+        .join('');
+    actions(body, {
+      new: () => templateForm(),
+      edit: (b) => templateForm(custom[b.dataset.index]),
+    });
+  }
+  function templateForm(original) {
+    const fieldTypes = {
+      text: 'Krátký text',
+      memo: 'Poznámka',
+      number: 'Číslo',
+      url: 'Odkaz',
+      choice: 'Výběr',
+      boolean: 'Ano/ne',
+      money: 'Částka',
+    };
+    const form = formDialog(
+      original ? 'Upravit šablonu' : 'Nová šablona',
+      input('name', 'Název šablony', original?.name, 'maxlength="60" required') +
+        (original
+          ? '<p>' + visibility(original) + ' · Starší nápady si ponechají původní verzi.</p>'
+          : select('visibility', 'Kdo uvidí definici', { private: 'Jen já', shared: 'Oba' })) +
+        '<div data-fields></div>' +
+        button('field', '+ Přidat pole') +
+        saveButton(),
+      (data) => {
+        const fields = [...box.children].map((el) => {
+          const type = el.querySelector('select').value;
+          const options = el
+            .querySelector('textarea')
+            .value.split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          return {
+            key: el.dataset.key,
+            label: el.querySelector('input').value.trim(),
+            type,
+            required: el.querySelector('input[type=checkbox]').checked,
+            ...(type === 'choice' ? { options } : {}),
+          };
+        });
+        return done(
+          original
+            ? api.reviseTemplate({ ...original, name: data.name, fields })
+            : api.createTemplate({
+                name: data.name,
+                private: data.visibility === 'private',
+                fields,
+              }),
+        );
+      },
+    );
+    const box = form.querySelector('[data-fields]');
+    function add(field = {}) {
+      const el = document.createElement('fieldset');
+      el.dataset.key = field.key || 'f' + crypto.randomUUID().replaceAll('-', '').slice(0, 20);
+      el.innerHTML =
+        input('label', 'Název pole', field.label, 'required maxlength="80"') +
+        select('type', 'Druh pole', fieldTypes, field.type) +
+        `<label>Možnosti · každá na nový řádek<textarea>${safe(field.options?.join('\n'))}</textarea></label><label><input type="checkbox" ${field.required ? 'checked' : ''}> Povinné</label>` +
+        button('up', 'Výš') +
+        button('down', 'Níže') +
+        button('remove', 'Odebrat');
+      const type = el.querySelector('select'),
+        area = el.querySelector('textarea');
+      type.onchange = () => {
+        area.parentElement.hidden = type.value !== 'choice';
+        area.required = type.value === 'choice';
+      };
+      type.onchange();
+      box.append(el);
+    }
+    original?.fields.forEach(add);
+    actions(form, {
+      field: () => {
+        if (box.children.length < 30) add();
+      },
+      up: (b) => {
+        const el = b.closest('fieldset');
+        el.previousElementSibling?.before(el);
+      },
+      down: (b) => {
+        const el = b.closest('fieldset');
+        el.nextElementSibling?.after(el);
+      },
+      remove: (b) => b.closest('fieldset').remove(),
+    });
+  }
+  function groupForm(group) {
+    formDialog(
+      group ? 'Upravit skupinu' : 'Nová skupina',
+      input('name', 'Název skupiny', group?.name, 'maxlength="60" required') +
+        (group
+          ? ''
+          : select('privacy', 'Kdo ji uvidí', { private: 'Jen já', shared: 'Oba' }, 'private')) +
+        saveButton(),
+      async (data) => {
+        const result = await lib.organize(
+          group ? 'rename_group' : 'group',
+          group
+            ? { ...ref(group), name: data.name }
+            : { name: data.name, private: data.privacy === 'private' },
+        );
+        if (!active) return;
+        groupId = result.id;
+        if (!group) listId = null;
+        close();
+        await display();
+      },
+    );
+  }
+  function listForm(groups, group, list) {
+    const choices = groups.filter((g) => g.private === group.private);
+    formDialog(
+      list ? 'Upravit seznam' : 'Nový seznam',
+      `<p>${visibility(group)}</p>` +
+        select('group', 'Skupina', byId(choices), group.id) +
+        input('name', 'Název seznamu', list?.name, 'maxlength="60" required') +
+        iconSelect(list?.icon) +
+        saveButton(),
+      async (data) => {
+        const parent = choices.find((g) => g.id === data.group);
+        const result = await lib.organize(list ? 'edit_list' : 'list', {
+          ...(list ? ref(list) : {}),
+          ...target(parent),
+          name: data.name,
+          icon: data.icon || null,
+        });
+        if (!active) return;
+        groupId = parent.id;
+        listId = result.id;
+        close();
+        await display();
+      },
+    );
+  }
+  async function review(request) {
+    const body = modal('Kontrola před sdílením');
+    body.textContent = 'Načítám náhled…';
+    await run(active, async () => {
+      const view = await lib.preview(request).catch((e) => {
+        body.textContent = 'Náhled není k dispozici.';
+        throw e;
+      });
+      const missing = new Map();
+      for (const r of view.items)
+        if (!lookup(defs, r)) missing.set(r.profile.kind + '@' + r.profile.version, r);
+      await Promise.all([...missing.values()].map(definition));
+      if (!body.isConnected) return;
+      const mode = { copy: 'Kopie nápadu', move: 'Přesun nápadu', list: 'Odtajnění seznamu' }[
+        view.mode
+      ];
+      body.innerHTML =
+        `<small>${mode} · ${view.items.length} ${view.items.length === 1 ? 'položka' : view.items.length >= 2 && view.items.length <= 4 ? 'položky' : 'položek'}</small><h3>${safe(view.group_name)} › ${safe(view.name)}</h3><p>Druhý uvidí následující obsah. ${view.mode === 'copy' ? 'Originál zůstane soukromý.' : 'Původní obsah se odebere ze soukromého seznamu.'}</p>` +
+        view.items.map((r) => readIdea(r, lookup(defs, r), false)).join('') +
+        button('publish', 'Potvrdit sdílení', true) +
+        button('cancel', 'Zrušit');
+      actions(body, {
+        publish: async (b) => {
+          b.disabled = true;
+          await done(lib.confirm(view), 'Obsah je sdílený.');
+        },
+        cancel: async () => {
+          try {
+            await lib.cancel(view);
+          } finally {
+            close();
+          }
+        },
+      });
+    });
+  }
+  function prepare(groups, list) {
+    const shared = groups.filter((g) => !g.private);
+    const current = shared.find((g) => g.id === list.target && g.rev === list.target_rev);
+    const body = modal('Odtajnění seznamu');
+    body.innerHTML =
+      '<p>Výběrem skupiny zatím nic nezveřejníš.</p>' +
+      select(
+        'dest',
+        'Společná skupina',
+        { '': 'Vyber skupinu', ...byId(shared) },
+        current?.id || '',
+      ) +
+      button('set', 'Uložit cíl') +
+      (list.target ? button('unset', 'Zrušit cíl') : '') +
+      (current
+        ? input('publicName', 'Nový společný název', '', 'required maxlength="60"') +
+          button('review', 'Zkontrolovat obsah', true)
+        : list.target
+          ? '<p>Cíl se změnil. Vyber jej znovu.</p>'
+          : '');
+    const field = body.querySelector('select');
+    field.onchange = () => {
+      const b = body.querySelector('[data-do=review]');
+      if (b) b.disabled = field.value !== current.id;
+    };
+    actions(body, {
+      set: () => {
+        const g = shared.find((g) => g.id === field.value);
+        if (!g) throw { reason: 'Vyber společnou skupinu.' };
+        return done(
+          lib.organize('target', { ...ref(list), ...target(g) }),
+          'Cíl uložen. Seznam je stále tajný.',
+        );
+      },
+      unset: () => done(lib.organize('clear_target', ref(list))),
+      review: () => {
+        const name = body.querySelector('input');
+        if (name.reportValidity() && field.value === current.id)
+          return review({ mode: 'list', source: list.id, revision: list.rev, name: name.value });
+      },
+    });
+  }
+  async function transfer(list, row, copy) {
+    const groups = await all('groups', null, !row.private && !copy ? { private: false } : {});
+    const form = formDialog(
+      copy ? 'Kopírovat nápad' : 'Přesunout nápad',
+      select('group', 'Cílová skupina', { '': 'Vyber skupinu', ...byId(groups) }, '') +
+        '<div data-dest></div><div data-mode></div>' +
+        saveButton('Pokračovat'),
+      (data) => {
+        const dest = lists.find((l) => l.id === data.list);
+        if (!dest || !group || group.id !== data.group || dest.group_id !== group.id)
+          throw { reason: 'Vyber cílový seznam.' };
+        if (row.private && !dest.private)
+          return review({
+            mode: copy ? 'copy' : 'move',
+            source: list.id,
+            revision: list.rev,
+            item: row.id,
+            destination: dest.id,
+            destination_rev: dest.rev,
+            group_rev: group.rev,
+          });
+        return done(
+          copy
+            ? api.duplicate(row, dest, data.usage)
+            : lib.organize(row.private ? 'move_private' : 'move_shared', {
+                ...ref(row),
+                ...target(dest),
+              }),
+          copy ? 'Kopie uložena.' : 'Nápad přesunut.',
+        );
+      },
+    );
+    let group,
+      lists = [],
+      serial = 0;
+    const field = form.elements.group,
+      box = form.querySelector('[data-dest]'),
+      mode = form.querySelector('[data-mode]'),
+      submit = form.querySelector('button');
+    submit.disabled = true;
+    field.onchange = () =>
+      run(
+        form,
+        async () => {
+          const n = ++serial;
+          group = groups.find((g) => g.id === field.value);
+          lists = [];
+          submit.disabled = true;
+          box.replaceChildren();
+          mode.replaceChildren();
+          if (!group) return;
+          const rows = await all('lists', group.id, { private: group.private });
+          if (n !== serial || !form.isConnected) return;
+          lists = rows.filter((l) => copy || l.id !== list.id);
+          box.innerHTML = lists.length
+            ? select('list', 'Cílový seznam', { '': 'Vyber seznam', ...byId(lists) }, '')
+            : '<p>V této skupině není dostupný cílový seznam.</p>';
+          if (!lists.length) return;
+          const sharing = row.private && !group.private;
+          mode.innerHTML = sharing
+            ? '<p>Před sdílením ještě zkontroluješ obsah.</p>'
+            : copy
+              ? select('usage', 'Použití kopie', usages, 'once')
+              : '';
+          submit.textContent = sharing
+            ? 'Zkontrolovat sdílení'
+            : copy
+              ? 'Vytvořit kopii'
+              : 'Přesunout';
+          box.querySelector('select').onchange = (e) => {
+            submit.disabled = !e.target.value;
+          };
+        },
+        false,
+      );
+  }
+  async function detail(list, row, pick) {
+    if (pick && (row.private || row.state !== 'open' || row.list_id !== list.id))
+      throw { reason: 'Vyber znovu dostupný společný nápad.' };
+    const def = await definition(row);
+    const body = modal(pick ? 'Vybrat nápad' : 'Detail nápadu');
+    const timed = row.starts_at || row.ends_at;
+    const canEdit = row.private || (!timed && row.state === 'open');
+    const mine = row[auth.role.toLowerCase()];
+    body.innerHTML =
+      `<small>${safe(label(list))}</small>` +
+      readIdea(row, def) +
+      (timed
+        ? '<p>' +
+          [row.starts_at, row.ends_at]
+            .filter(Boolean)
+            .map((t) => new Date(t).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' }))
+            .join(' – ') +
+          '</p>'
+        : '') +
+      '<div class="ib-row">' +
+      stance(row) +
+      '</div>' +
+      (pick
+        ? button('pick', 'Vybrat tento nápad', true)
+        : (canEdit && !row.private
+            ? '<p>Zájem sám o sobě nevytvoří termín.</p><div class="ib-row">' +
+              (mine !== 'yes' ? button('yes', 'Mám zájem') : '') +
+              (mine !== 'no' ? button('no', 'Nemám zájem') : '') +
+              '</div>'
+            : '') +
+          '<div class="ib-row">' +
+          (canEdit ? button('edit', 'Upravit') : '') +
+          button('copy', 'Kopírovat') +
+          (row.state !== 'scheduled' ? button('move', 'Přesunout') : '') +
+          button('history', 'Historie') +
+          (row.legacy ? button('legacy', 'Plánování termínu') : '') +
+          (!row.private && row.state === 'open' && !timed ? button('archive', 'Archivovat') : '') +
+          '</div>');
+    actions(body, {
+      pick: () => {
+        close();
+        pick(row);
+      },
+      yes: () => done(api.interest(row, true)),
+      no: () => done(api.interest(row, false)),
+      edit: () => edit(list, row),
+      move: () => transfer(list, row, false),
+      copy: () => transfer(list, row, true),
+      legacy: () => {
+        close();
+        legacy(row);
+      },
+      archive: () => {
+        if (confirm('Přesunout do společného archivu?'))
+          return done(auth.rpc('plans', { action: 'archive', data: ref(row) }));
+      },
+      history: async () => {
+        const rows = await api.history(row);
+        const types = await Promise.all(rows.map((x) => definition(x.content)));
+        modal('Historie obsahu').innerHTML = rows
+          .map(
+            (x, i) =>
+              '<small>Verze ' +
+              x.version +
+              ' · ' +
+              new Date(x.at).toLocaleString('cs-CZ') +
+              '</small>' +
+              readIdea(x.content, types[i]),
+          )
+          .join('');
+      },
+    });
+    return body;
+  }
+  async function browse(root, { pick, exclude = [], message = '', focus } = {}) {
+    const shared = pick ? { private: false } : {};
+    const [groups, types] = await Promise.all([all('groups', null, shared), api.templates()]);
+    if (!root.isConnected) return;
+    defs = types;
+    const group =
+      groups.find((g) => g.id === (pick ? null : groupId)) ||
+      groups.find((g) => !g.private) ||
+      groups[0];
+    const lists = group ? await all('lists', group.id, { private: group.private }) : [];
+    if (!root.isConnected) return;
+    let list = lists.find((l) => l.id === (pick ? null : listId)) || lists[0];
+    const main = root.querySelector('.ib-main'),
+      side = root.querySelector('.ib-side');
+    let request = 0,
+      nav = 0,
+      timer;
+    const groupField = () => side.querySelector('[name=groups]');
+    const listField = () => side.querySelector('[name=lists]');
+    let selected = group,
+      available = lists;
+    function sidebar() {
+      side.innerHTML =
+        select('groups', 'Skupina', byId(groups), selected?.id) +
+        (available.length
+          ? select('lists', 'Seznam', byId(available), list?.id)
+          : '<p>Skupina zatím nemá seznamy.</p>') +
+        (pick
+          ? ''
+          : '<div class="ib-row">' +
+            button('addList', '+ Seznam') +
+            button('addGroup', '+ Skupina') +
+            '</div><details><summary>Správa a šablony</summary><div class="ib-row">' +
+            button('rename', 'Upravit skupinu') +
+            (list ? button('list', 'Upravit seznam') : '') +
+            button('templates', 'Šablony') +
+            button('legacy', 'Samostatné plánování') +
+            '</div></details>');
+      groupField().onchange = () =>
+        run(
+          side,
+          async () => {
+            const token = ++nav;
+            request++;
+            clearTimeout(timer);
+            main.replaceChildren();
+            selected = groups.find((g) => g.id === groupField().value);
+            side.querySelectorAll('button').forEach((b) => (b.disabled = true));
+            const old = listField();
+            if (old) old.remove();
+            available = [];
+            list = null;
+            const rows = await all('lists', selected.id, { private: selected.private });
+            if (!root.isConnected || nav !== token) return;
+            available = rows;
+            list = rows[0];
+            sidebar();
+            await results();
+          },
+          false,
+        );
+      if (listField())
+        listField().onchange = () =>
+          run(
+            side,
+            async () => {
+              list = available.find((l) => l.id === listField().value);
+              await results();
+            },
+            false,
+          );
+      actions(side, {
+        addGroup: () => groupForm(),
+        addList: () => listForm(groups, selected),
+        rename: () => groupForm(selected),
+        list: () => listForm(groups, selected, list),
+        templates: () => templates(),
+        legacy: () => legacy(),
+      });
+    }
+    async function results() {
+      clearTimeout(timer);
+      request++;
+      if (!pick) {
+        groupId = selected?.id;
+        listId = list?.id;
+      }
+      if (!list) {
+        main.innerHTML =
+          '<h2>První seznam</h2><p>' +
+          (pick ? 'Vyber jinou skupinu.' : 'Vytvoř seznam a přidej první nápad.') +
+          '</p>';
+        return;
+      }
+      const typesForList = types.filter((d) => list.private || !d.private);
+      const filters =
+        select('kind', 'Typ', {
+          '': 'Všechny typy',
+          ...Object.fromEntries(typesForList.map((t) => [t.kind, t.name])),
+        }) +
+        (!list.private
+          ? (pick ? '' : select('state', 'Stav', { '': 'Všechny stavy', ...states })) +
+            ['daniel', 'gabriela']
+              .map((k) =>
+                select(k, k === 'daniel' ? 'Daniel' : 'Gabriela', {
+                  '': 'Všechny postoje',
+                  ...votes,
+                }),
+              )
+              .join('')
+          : '');
+      main.innerHTML =
+        `<div class="ib-head"><div><small>${visibility(list)}</small><h2>${symbols[list.icon] || ''} ${safe(list.name)}</h2></div>${pick ? '' : button('add', '+ Nový nápad', true)}</div>` +
+        (list.private
+          ? button('prepare', list.target ? 'Odtajnit nebo změnit cíl' : 'Připravit odtajnění')
+          : '') +
+        '<div class="ib-tools"><input type="search" maxlength="120" placeholder="Hledat v seznamu…" aria-label="Hledat v seznamu"><button type="button" aria-expanded="false" class="ib-toggle">Filtry</button><div class="ib-filters" hidden>' +
+        filters +
+        '</div></div><div class="ib-results" aria-live="polite"></div>';
+      const box = main.querySelector('.ib-results'),
+        search = main.querySelector('input');
+      const toggle = main.querySelector('.ib-toggle'),
+        filtersBox = main.querySelector('.ib-filters');
+      toggle.onclick = () => {
+        filtersBox.hidden = !filtersBox.hidden;
+        toggle.setAttribute('aria-expanded', String(!filtersBox.hidden));
+      };
+      let rows = [],
+        offset = 0;
+      async function load(start = 0) {
+        const n = ++request;
+        const params = Object.fromEntries(
+          [...main.querySelectorAll('select')].filter((s) => s.value).map((s) => [s.name, s.value]),
+        );
+        toggle.textContent =
+          'Filtry' + (Object.keys(params).length ? ' · ' + Object.keys(params).length : '');
+        box.textContent = 'Načítám…';
+        const data = await page('items', {
+          parent: list.id,
+          query: search.value.trim(),
+          filters: { ...params, private: list.private, ...(pick ? { state: 'open' } : {}) },
+          offset: start,
+        }).catch((e) => {
+          if (n === request && box.isConnected) {
+            box.textContent = 'Výsledky nejsou dostupné.';
+            throw e;
+          }
+        });
+        if (n !== request || !box.isConnected) return;
+        rows = data.rows;
+        offset = start;
+        const missing = new Map();
+        for (const r of rows)
+          if (!lookup(defs, r)) missing.set(r.profile.kind + '@' + r.profile.version, r);
+        await Promise.all([...missing.values()].map(definition));
+        if (n !== request || !box.isConnected) return;
+        const more = start + rows.length < data.count;
+        box.innerHTML =
+          `<div class="ib-page"><small>${data.count ? start + 1 + '–' + (start + rows.length) + ' z ' + data.count : 'Žádné výsledky'}</small>${start ? button('prev', 'Zpět') : ''}${more ? button('next', 'Další') : ''}</div>` +
+          rows
+            .map((r, i) => {
+              const disabled = exclude.includes(r.id);
+              const type = lookup(defs, r);
+              const icon =
+                r.profile.icon ||
+                { film: 'film', experience: 'map', wish: 'gift' }[r.profile.kind] ||
+                'star';
+              return `<button class="ib-card" data-do="detail" data-index="${i}" ${disabled ? 'disabled' : ''}><span class="ib-icon" aria-hidden="true">${symbols[icon]}</span><span class="ib-text"><small>${safe(type.name)}${r.state && r.state !== 'open' ? ' · ' + states[r.state] : ''}${disabled ? ' · Připojeno' : ''}</small><strong>${safe(r.title)}</strong><span class="ib-row">${stance(r)}</span></span><span aria-hidden="true">›</span></button>`;
+            })
+            .join('') +
+          (more && rows.length > 8 ? button('next', 'Další stránka') : '');
+        if (start || box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+      }
+      search.oninput = () => {
+        clearTimeout(timer);
+        request++;
+        box.replaceChildren();
+        timer = setTimeout(() => run(root, () => load(), false), 220);
+      };
+      main.querySelectorAll('select').forEach(
+        (el) =>
+          (el.onchange = () => {
+            clearTimeout(timer);
+            run(root, () => load(), false);
+          }),
+      );
+      actions(main, {
+        add: () => edit(list),
+        prepare: () => prepare(groups, list),
+        detail: (b) => detail(list, rows[b.dataset.index], pick),
+        next: () => load(offset + 40),
+        prev: () => load(offset - 40),
+      });
+      await load();
+    }
+    sidebar();
+    await results();
+    if (!root.isConnected) return;
+    root.querySelector('[role=status]').textContent = message;
+    if (focus && list?.id === focus.list_id) return detail(list, focus);
+  }
+  function shell(root) {
+    root.innerHTML =
+      '<div role="alert"></div><div role="status"></div><section class="ib-side"></section><section class="ib-main"></section>';
+    root.onclick = (e) => e.stopPropagation();
+  }
+  async function display(message = '', focus) {
+    if (!auth.current) return;
+    const pane = document.getElementById('board');
+    const root = document.createElement('div');
+    root.className = 'ib ib-browser';
+    pane.replaceChildren(root);
+    board = root;
+    shell(root);
+    await run(root, () => browse(root, { message, focus }), false);
+  }
+  // Shared picker for calendar attachments and future rewards. The caller
+  // receives the exact revision reviewed and must submit that revision.
+  async function pick(onPick, existing = []) {
+    const body = modal('Vybrat nápad');
+    shell(body);
+    await run(body, () => browse(body, { pick: onPick, exclude: existing }), false);
+  }
+  async function open(id, show) {
+    const n = ++sequence;
+    const row = (await page('items', { id })).rows[0];
+    if (!row || n !== sequence) return false;
+    const list = (await page('lists', { id: row.list_id })).rows[0];
+    if (!list || n !== sequence) return false;
+    groupId = list.group_id;
+    listId = list.id;
+    show();
+    await display('', row);
+    return !!active;
+  }
+  function clear() {
+    sequence++;
+    close();
+    board?.remove();
+    board = null;
+    defs = [];
+    groupId = listId = null;
+  }
+  return {
+    display,
+    clear,
+    pick,
+    open,
+    async attachment(row) {
+      const body = modal('Sjednaný obsah');
+      await run(body, async () => {
+        body.innerHTML = readIdea(row, await definition(row));
+      });
+    },
+  };
+}

@@ -34,7 +34,7 @@ const { showPlans } = plans;
 const { save } = calendar;
 $('showPlans').onclick = () => {
   showPlans(true);
-  save();
+  if (!plans.modern) save();
 };
 $('showCal').onclick = () => {
   if (location.hash === '#plany')
