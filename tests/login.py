@@ -36,7 +36,7 @@ def scenario(browser):
             return route.fulfill(json=dict(access_token="renewed", refresh_token="second", expires_in=600))
         if name == "jr_session_window" and mode["expired"]:
             return route.fulfill(status=401, json={"code": "PT401"})
-        replies = {"jr_session_window": dict(server_now="2030-01-01T00:00:00Z",
+        replies = {"jr_notifications": {"unread": 0}, "jr_session_window": dict(server_now="2030-01-01T00:00:00Z",
                                               expires_at="2030-01-31T00:00:00Z"),
                    "jr_my_role": "daniel", "jr_calendar_v3": dict(
                        rights=dict(flags=[False, True, True, False]), slots=[]),

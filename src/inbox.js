@@ -34,12 +34,20 @@ function item({ id, kind, object_id, revision, created_at, read_at, reaction, re
 
 export function createInbox(rpc) {
   async function call(p_action, p_id = null) {
-    const { unread, items } = await rpc('inbox', { p_action, p_id });
+    const { unread, items, more } = await rpc(p_action === 'page' ? 'notifications' : 'inbox', {
+      p_action,
+      p_id,
+    });
     if (!Number.isSafeInteger(unread) || unread < 0 || !Array.isArray(items))
       throw new TypeError('Invalid inbox');
-    return { unread, items: items.map(item) };
+    return {
+      unread,
+      items: items.map(item),
+      ...(p_action === 'page' ? { more: more === true } : {}),
+    };
   }
   return {
+    page: (after = null) => call('page', after === null ? null : eventId(after)),
     list: () => call('read'),
     detail: (id) => call('read', eventId(id)),
     markRead: (id) => call('seen', eventId(id)),

@@ -291,7 +291,12 @@ export function createCalendar(auth, planView) {
     if (!list.length) h += '<p>Na tenhle den zatím žádný termín není.</p>';
     for (const s of list) {
       const manage = s.own && rights.offer;
-      h += '<article><div class="row"><strong>' + rangeText(s) + '</strong>';
+      h +=
+        '<article data-slot="' +
+        safe(s.id) +
+        '"><div class="row"><strong>' +
+        rangeText(s) +
+        '</strong>';
       if (s.plan) h += '<b>✓</b></div>' + escapeText(s.place) + '<br>' + escapeText(s.plan);
       else if (!manage && (s.own || !rights.book))
         h += '<small>' + (s.own ? 'Vlastní nabídka' : 'Bez práva rezervovat') + '</small></div>';
@@ -505,6 +510,13 @@ export function createCalendar(auth, planView) {
   return {
     save,
     draw,
+    async openBooking(stamp, id) {
+      selected = wall(stamp).slice(0, 10);
+      month = day(selected);
+      month.setDate(1);
+      await save();
+      return $('detail').querySelector('[data-slot="' + id + '"]');
+    },
     get selected() {
       return selected;
     },
