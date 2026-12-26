@@ -2,6 +2,11 @@ import { $ } from './ui.js';
 import { createInbox } from './inbox.js';
 
 const labels = {
+  'reward.earned': 'Získaná odměna',
+  'reward.report': 'Využití odměny k potvrzení',
+  'reward.confirm': 'Využití odměny potvrzeno',
+  'reward.reject': 'Využití odměny odmítnuto',
+  'reward.withdraw': 'Hlášení o využití staženo',
   'task.offer': 'Nový úkol k přijetí',
   'task.accept': 'Úkol přijat',
   'task.decline': 'Úkol odmítnut',
@@ -221,6 +226,7 @@ export function setupBell(auth, plans, calendar, tasks) {
     }
     const group = row.kind.split('.')[0];
     const target = {
+      reward: 'Otevřít odměnu',
       task: 'Otevřít úkol',
       plan: 'Otevřít plán',
       series:
@@ -233,6 +239,11 @@ export function setupBell(auth, plans, calendar, tasks) {
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'reward') {
+      dialog.close();
+      await tasks.reward(row.object_id);
+      return;
+    }
     if (group === 'task') {
       if (!tasks.canOpen()) return;
       dialog.close();

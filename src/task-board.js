@@ -1,4 +1,5 @@
 import { $, safe, title } from './ui.js';
+import { createRewardBoard } from './reward-board.js';
 import { createTasks } from './tasks.js';
 export { taskStatus, detailPage, createTaskBoard };
 
@@ -63,21 +64,26 @@ function taskStatus(t) {
   if (t.state === 'accepted' && !t.pending) lines.push(`Plní · ${who(t.assignee)}`);
   return lines.join(' / ');
 }
+function tabs(active) {
+  return ` <div class="tb-tabs">${[
+    ['all', 'Vše'],
+    ['waiting', 'Čeká na mě'],
+    ['done', 'Splněné'],
+    ['earned', 'Odměny'],
+  ]
+    .map(
+      ([key, text]) =>
+        `<button data-action="${key}" aria-pressed="${key === active}">${text}</button>`,
+    )
+    .join('')}</div>
+`;
+}
 function listPage({ items, more }, cats, f) {
   const filtered = f.category || f.side || f.query || f.state;
   const select = (name, label, opts) =>
     `<select name="${name}" aria-label="${label}"><option value="">${label}</option>${opts}</select>`;
   return `<div class="tb-row"><h2>Moje úkoly</h2>${btn('new', '+ Nový úkol', 'primary')}</div>
- <div class="tb-tabs">${[
-   ['all', 'Vše'],
-   ['waiting', 'Čeká na mě'],
-   ['done', 'Splněné'],
- ]
-   .map(
-     ([key, text]) =>
-       `<button data-action="${key}" aria-pressed="${key === (f.waiting ? 'waiting' : f.state === 'completed' ? 'done' : !f.state ? 'all' : '')}">${text}</button>`,
-   )
-   .join('')}</div>
+${tabs(f.waiting ? 'waiting' : f.state === 'completed' ? 'done' : !f.state ? 'all' : '')}
  <div class="tb-row"><details ${filtered ? 'open' : ''}><summary>Filtry a hledání</summary>
  <form data-form="filters" class="tb-tools">
  <input aria-label="Hledat" type="search" name="query" maxlength="150" placeholder="Hledat v zadání" value="${safe(f.query)}">
@@ -180,9 +186,10 @@ function editor(op, t, cats, role) {
  <button class="primary">${labels[op]}</button></form>`
  }</section>`;
 }
-function createTaskBoard(auth, onChange) {
+function createTaskBoard(auth, onChange, browser) {
   const api = createTasks(auth.rpc),
     root = $('taskBoard');
+  const rewards = createRewardBoard(auth, browser, onChange);
   let cats = [],
     filters = {},
     task = null,
@@ -191,6 +198,7 @@ function createTaskBoard(auth, onChange) {
     retry = null,
     dirty = false;
   function clear() {
+    rewards.clear();
     serial++;
     root.hidden = true;
     root.inert = false;
@@ -203,6 +211,7 @@ function createTaskBoard(auth, onChange) {
     dirty = false;
   }
   function paint(html) {
+    rewards.clear();
     dirty = false;
     retry = null;
     root.innerHTML = `<div class="tb-message" role="alert"></div>${html}`;
@@ -219,6 +228,13 @@ function createTaskBoard(auth, onChange) {
     const key = ++serial;
     screen = mode;
     task = id ? { id } : null;
+    if (mode === 'earned') {
+      paint(
+        `<div class="tb-row"><h2>Moje odměny</h2>${btn('back', '← Úkoly', 'tb-link')}</div>${tabs('earned')}`,
+      );
+      rewards.mount(root, null);
+      return;
+    }
     paint('<p role="status">Načítám úkoly…</p>');
     root.inert = false;
     try {
@@ -236,6 +252,7 @@ function createTaskBoard(auth, onChange) {
             ? categoryPage(cats)
             : listPage(data, cats, filters),
       );
+      if (task) rewards.mount(root, task);
     } catch (e) {
       if (key !== serial) return;
       retry = () => load(id, mode);
@@ -343,6 +360,7 @@ function createTaskBoard(auth, onChange) {
     if (!canOpen()) return;
     if (a === 'detail') return load(id, 'detail');
     if (a === 'back') return load();
+    if (a === 'earned') return load(null, 'earned');
     if (a === 'categories') return load(null, 'categories');
     if (['all', 'waiting', 'done', 'prev', 'next'].includes(a)) {
       if (a === 'next' || a === 'prev')
@@ -364,5 +382,5 @@ function createTaskBoard(auth, onChange) {
     };
     if (!prompts[a] || confirm(prompts[a])) return send(api.prepare(a, task), false);
   };
-  return { open, canOpen, clear, refresh };
+  return { open, canOpen, clear, refresh, reward: rewards.open };
 }

@@ -26,6 +26,8 @@ def scenario(browser):
                    "jr_notifications": dict(unread=0), "jr_calendar_v3": dict(slots=[])}
         if name in replies:
             return r.fulfill(json=replies[name])
+        if name == "jr_rewards":
+            return r.fulfill(json=dict(items=[], more=False))
         if name != "jr_tasks":
             errors.append(name)
             return r.abort()
