@@ -28,10 +28,17 @@
 <h3>Motiv</h3>
 <div id="themeOptions" role="group" aria-label="Osobní motiv"><button data-theme="light"><svg aria-hidden="true" class="lucide lucide-sun" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /> </svg>Světlý</button><button data-theme="nature"><svg aria-hidden="true" class="lucide lucide-leaf" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20" /> <path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13" /> </svg>Přírodní</button><button data-theme="dark"><svg aria-hidden="true" class="lucide lucide-moon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /> </svg>Tmavý</button></div>
 <p role="status" id="themeStatus"></p>
+<button hidden id="openActivities" aria-haspopup="dialog">Aktivity a předvolby</button>
 <button hidden id="emailPrefs">E-mailová oznámení</button>
 <h3>Přihlášení</h3>
 <small id="accessUntil" hidden></small>
 <button id="logout">Odhlásit</button>
+</dialog>
+<dialog id="activities" aria-labelledby="activityTitle">
+<div class="row"><h2 id="activityTitle">Aktivity</h2><button id="closeActivities" aria-label="Zavřít aktivity">×</button></div>
+<div id="activityBody"></div>
+<p role="status" id="activityStatus"></p>
+<button id="reloadActivities" hidden>Načíst znovu</button>
 </dialog>
 <dialog id="alerts" aria-labelledby="alertsTitle">
 <div class="row"><h2 id="alertsTitle" tabindex="-1">Oznámení</h2><button id="dismissAlerts" aria-label="Zavřít oznámení">×</button></div>

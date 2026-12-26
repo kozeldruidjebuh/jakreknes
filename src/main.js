@@ -1,3 +1,4 @@
+import { setupActivities } from './activities.js';
 import { setupShell } from './shell.js';
 import { setupBell } from './bell.js';
 import { setupPermissions } from './permissions.js';
@@ -7,6 +8,7 @@ import { createCalendar } from './calendar.js';
 import { createPlans } from './plans.js';
 const auth = createSession({
   clear() {
+    clearActivities();
     shell.clear();
     bell.clear();
     clearPermissions();
@@ -48,4 +50,5 @@ $('refresh').onclick = () => {
 const clearPermissions = setupPermissions(auth, () => save());
 const bell = setupBell(auth, plans, calendar);
 const shell = setupShell(auth, bell);
+const clearActivities = setupActivities(auth, calendar);
 auth.start();
