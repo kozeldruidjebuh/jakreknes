@@ -1,3 +1,4 @@
+import { activityChoices } from './activities.js';
 import { calendarFile } from './ics.js';
 import { capabilities, loadCalendar } from './permissions.js';
 import { $, title, safe } from './ui.js';
@@ -164,17 +165,17 @@ export function createCalendar(auth, planView) {
     return { date, endDate, start, end };
   }
   const catalog = ['Chill', 'Film', 'Jídlo', 'Přespání', 'Sex', 'Jiné'];
-  function options(type, items) {
-    if (type === 'offer')
-      return (
-        '<div class="options">' +
-        items
-          .map(
-            (v) => '<label><input type="checkbox" name="offer" value="' + v + '">' + v + '</label>',
-          )
-          .join('') +
-        '</div>'
-      );
+  let settings = null;
+  function offerChoices(selected = settings?.defaults) {
+    return activityChoices(
+      settings
+        ? settings.items.filter((i) => i.active)
+        : catalog.map((label) => ({ id: label, label })),
+      selected || [],
+      'offer',
+    );
+  }
+  function options(type, items, other = 'Jiné') {
     return (
       '<div class="options">' +
       items
@@ -185,9 +186,9 @@ export function createCalendar(auth, planView) {
             '" name="' +
             type +
             '" value="' +
-            v +
+            safe(v) +
             '">' +
-            v +
+            safe(v === 'Jiné' ? other : v) +
             '</label>',
         )
         .join('') +
@@ -351,7 +352,9 @@ export function createCalendar(auth, planView) {
         h +=
           '<button data-id="' + s.id + '">' + (manage ? 'Odebrat' : 'Vybrat') + '</button></div>';
       if (!s.plan)
-        h += '<small class="available statusTag">＋ Volno</small> ' + safe(s.allowed.join(' · '));
+        h +=
+          '<small class="available statusTag">＋ Volno</small> ' +
+          safe(s.allowed.map((v) => (v === 'Jiné' ? s.other : v)).join(' · '));
       if (s.booked && /^[a-f0-9-]{36}$/i.test(s.id))
         h += '<p><button data-export="' + s.id + '">Stáhnout termín (.ics)</button></p>';
       h += linked(s, manage) + '</article>';
@@ -361,7 +364,9 @@ export function createCalendar(auth, planView) {
         '<form id="add"><h3>Přidat volný čas</h3>' +
         interval() +
         '<h3>Co chceš nabídnout?</h3>' +
-        options('offer', catalog) +
+        '<div id="offerChoices">' +
+        offerChoices() +
+        '</div>' +
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
@@ -391,10 +396,12 @@ export function createCalendar(auth, planView) {
         const idea = planView.data?.items.find((i) => i.id === data.get('extra'));
         if (range)
           save({
-            action: idea ? 'offer' : 'add',
+            action: settings ? 'catalog' : idea ? 'offer' : 'add',
             ...range,
             choices: {
-              p_allowed_activities: offered,
+              ...(settings
+                ? { p_version: settings.version, p_ids: offered }
+                : { p_allowed_activities: offered }),
               ...(idea ? { p_idea: idea.id, p_rev: idea.rev } : {}),
             },
           });
@@ -416,7 +423,7 @@ export function createCalendar(auth, planView) {
             '<form id="book"><h3>Od kdy do kdy?</h3>' +
             interval(s) +
             '<h3>Co podnikneme?</h3>' +
-            options('activity', s.allowed) +
+            options('activity', s.allowed, s.other) +
             proposals(s) +
             '<h3>Kde?</h3>' +
             options('place', ['Vršovice', 'Braník', 'Jiné']) +
@@ -436,6 +443,7 @@ export function createCalendar(auth, planView) {
               data.getAll(type).map((v) => (v === 'Jiné' ? $(type + 'Other').value.trim() : v));
             if (data.getAll('activity').some((v) => !s.allowed.includes(v)))
               return warn('Vyber aktivitu z nabídky termínu.');
+            if (data.getAll('activity').length > 6) return warn('Vyber nejvýše šest aktivit.');
             const activities = values('activity'),
               place = values('place')[0];
             if (!activities.length || activities.includes('') || !place)
@@ -475,6 +483,8 @@ export function createCalendar(auth, planView) {
     ]);
     if (!auth.current || session !== auth.current) return;
     rights = capabilities(auth.role, snapshot.rights);
+    settings = snapshot.catalog ?? null;
+    $('openActivities').hidden = !settings;
     const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
     planView.update(plans);
@@ -493,12 +503,11 @@ export function createCalendar(auth, planView) {
     slots = data.map((s) => {
       const [date, start] = wall(s.starts_at).split(' '),
         [endDate, end] = wall(s.ends_at).split(' ');
-      const allowed =
-        s.allowed_activities === null
+      const allowed = Array.isArray(s.allowed_activities)
+        ? s.allowed_activities
+        : s.allowed_activities === null
           ? catalog
-          : catalog.filter(
-              (v) => Array.isArray(s.allowed_activities) && s.allowed_activities.includes(v),
-            );
+          : [];
       return {
         id: s.id,
         booked: s.booked,
@@ -514,6 +523,7 @@ export function createCalendar(auth, planView) {
         future: Date.parse(s.ends_at) > Date.now(),
         extras: extrasReady ? extras.filter((x) => x.slot_id === s.id) : null,
         allowed,
+        other: s.other_label || 'Jiné',
         date,
         start,
         endDate,
@@ -576,6 +586,16 @@ export function createCalendar(auth, planView) {
   return {
     save,
     draw,
+    updateCatalog(value) {
+      if (!settings) return;
+      const box = $('offerChoices');
+      const selected = box ? [...box.querySelectorAll('input:checked')].map((i) => i.value) : [];
+      const changed =
+        selected.length !== settings.defaults.length ||
+        selected.some((id) => !settings.defaults.includes(id));
+      settings = value;
+      if (box) box.innerHTML = offerChoices(changed ? selected : settings.defaults);
+    },
     async openBooking(stamp, id) {
       selected = wall(stamp).slice(0, 10);
       month = day(selected);
@@ -587,6 +607,8 @@ export function createCalendar(auth, planView) {
       return selected;
     },
     clear() {
+      settings = null;
+      $('openActivities').hidden = true;
       rights = { offer: false, book: false };
       slots = [];
       reset();
