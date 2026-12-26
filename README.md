@@ -14,7 +14,7 @@ přes zachycené požadavky. Všechna volání API se simulují.
 Pro spuštění použijte Node.js 24 a Python 3.10+ s Playwrightem a Chromiem.
 
 ```sh
-node --test tests/static.test.mjs
+node --test tests/*.test.mjs
 python -m pip install playwright
 python -m playwright install chromium
 python tests/regression.py
