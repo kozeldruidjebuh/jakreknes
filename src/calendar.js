@@ -1,3 +1,4 @@
+import { capabilities, loadCalendar } from './permissions.js';
 import { $, title, escapeText, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
@@ -280,7 +281,7 @@ export function createCalendar(auth, planView) {
   function detail() {
     const box = $('detail');
     const list = slots.filter((s) => covers(s, selected));
-    const admin = auth.role === 'Gabriela';
+
     let h =
       '<small>' +
       title(fmt(day(selected), { weekday: 'long' })) +
@@ -289,15 +290,19 @@ export function createCalendar(auth, planView) {
       '</h2><p></p>';
     if (!list.length) h += '<p>Na tenhle den zatím žádný termín není.</p>';
     for (const s of list) {
+      const manage = s.own && rights.offer;
       h += '<article><div class="row"><strong>' + rangeText(s) + '</strong>';
       if (s.plan) h += '<b>✓</b></div>' + escapeText(s.place) + '<br>' + escapeText(s.plan);
-      else if (!admin && !s.allowed.length) h += '</div>Aktivity se nepodařilo načíst.';
+      else if (!manage && (s.own || !rights.book))
+        h += '<small>' + (s.own ? 'Vlastní nabídka' : 'Bez práva rezervovat') + '</small></div>';
+      else if (!manage && !s.allowed.length) h += '</div>Aktivity se nepodařilo načíst.';
       else
-        h += '<button data-id="' + s.id + '">' + (admin ? 'Odebrat' : 'Vybrat') + '</button></div>';
+        h +=
+          '<button data-id="' + s.id + '">' + (manage ? 'Odebrat' : 'Vybrat') + '</button></div>';
       if (!s.plan) h += '<small>' + s.allowed.join(' · ') + '</small>';
-      h += linked(s, admin) + '</article>';
+      h += linked(s, manage) + '</article>';
     }
-    if (admin && selected >= dateKey(now()))
+    if (rights.offer && selected >= dateKey(now()))
       h +=
         '<form id="add"><h3>Přidat volný čas</h3>' +
         interval() +
@@ -335,7 +340,7 @@ export function createCalendar(auth, planView) {
       (b) =>
         (b.onclick = () => {
           const id = b.dataset.id;
-          if (admin) {
+          if (list.find((t) => t.id === id).own) {
             if (confirm('Odebrat celý tento volný interval?')) save({ action: 'remove', id });
             return;
           }
@@ -392,18 +397,21 @@ export function createCalendar(auth, planView) {
   function warn(msg) {
     $('warning').textContent = msg;
   }
+  let rights = { offer: false, book: false };
   let extrasReady = false;
   async function calendar() {
     const next = new Date(month);
     next.setMonth(next.getMonth() + 1);
     const session = auth.current;
     const span = { p_from: utc(dateKey(month), '00:00'), p_to: utc(dateKey(next), '00:00') };
-    const [data, extras, plans] = await Promise.all([
-      rpc('calendar_v2', span),
+    const [snapshot, extras, plans] = await Promise.all([
+      loadCalendar(rpc, span),
       rpc('slot_ideas', span).catch(() => null),
       rpc('plans', { action: 'read', data: {} }).catch(() => null),
     ]);
     if (!auth.current || session !== auth.current) return;
+    rights = capabilities(auth.role, snapshot.rights);
+    const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
     planView.update(plans);
     for (const i of plans?.items || []) {
@@ -430,6 +438,7 @@ export function createCalendar(auth, planView) {
       return {
         id: s.id,
         booked: s.booked,
+        own: snapshot.rights ? s.own : auth.role === 'Gabriela',
         event: s.state === 'scheduled',
         future: Date.parse(s.ends_at) > Date.now(),
         extras: extrasReady ? extras.filter((x) => x.slot_id === s.id) : null,
@@ -497,6 +506,7 @@ export function createCalendar(auth, planView) {
       return selected;
     },
     clear() {
+      rights = { offer: false, book: false };
       slots = [];
       reset();
       draw();

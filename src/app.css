@@ -504,3 +504,41 @@ article strong {
     display: none;
   }
 }
+
+#rights {
+  width: min(94%, 460px);
+  padding: 20px;
+  overflow: auto;
+}
+#rights h2 {
+  font-size: 23px;
+}
+#rights table {
+  width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+#rights th:first-child {
+  text-align: left;
+}
+#rights th,
+#rights td {
+  border-bottom: 1px solid #e0e3da;
+  padding: 9px 2px;
+}
+#rights input {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+#rights select {
+  width: 100%;
+  font-size: 14px;
+}
+#rightsMessage {
+  min-height: 1.5em;
+  color: var(--accent);
+}

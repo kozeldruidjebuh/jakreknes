@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="./src/app.css">
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
-<div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
+<div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="permissions" hidden>Oprávnění</button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
 <p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="board"></div><main>
 <section>
 <nav><h1 id="month"></h1><div><button id="prev" aria-label="Předchozí měsíc">←</button> <button id="next" aria-label="Další měsíc">→</button></div></nav>
@@ -17,6 +17,13 @@
 </section>
 <section id="detail"></section>
 </main>
+<dialog id="rights" aria-labelledby="rightsTitle">
+<h2 id="rightsTitle">Práva kalendáře</h2>
+<p>Změna začne platit až po souhlasu obou. Rezervace zůstanou zachované. Vlastní nabídku si rezervovat nemůžeš.</p>
+<div id="rightsContent"></div>
+<p role="status" id="rightsMessage"></p>
+<button id="closeRights">Zavřít</button>
+</dialog>
 <dialog id="login"><form id="signin">
 <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="#1b6057" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="42" height="39" rx="8" fill="#e1efe6"/><path d="M7 21H49M18 6V14M38 6V14M20 34L26 40L37 29"/></svg>
 <h1 id="prompt">Zadej jméno</h1>
