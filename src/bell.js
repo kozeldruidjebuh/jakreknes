@@ -1,0 +1,291 @@
+import { $ } from './ui.js';
+import { createInbox } from './inbox.js';
+
+const labels = {
+  'plan.propose': 'Nový návrh plánu',
+  'plan.update': 'Změna plánu',
+  'rights.propose': 'Návrh změny oprávnění',
+  'rights.accept': 'Oprávnění byla změněna',
+  'rights.decline': 'Návrh oprávnění byl odmítnut',
+  'rights.withdraw': 'Návrh oprávnění byl stažen',
+  'booking.confirm': 'Potvrzená rezervace',
+  personal: 'Osobní oznámení',
+};
+const categories = {
+  proposals: 'Návrhy plánů',
+  updates: 'Změny plánů',
+  bookings: 'Potvrzené rezervace',
+  rights: 'Oprávnění kalendáře',
+};
+const format = new Intl.DateTimeFormat('cs-CZ', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Prague',
+});
+const response = { pending: 'Čeká na tebe', answered: 'Vyřízeno', closed: 'Uzavřeno', none: '' };
+function element(tag, text, cls = '') {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+}
+
+export function setupBell(auth, plans, calendar) {
+  const api = createInbox(auth.rpc),
+    dialog = $('alerts'),
+    body = $('alertBody'),
+    status = $('alertStatus'),
+    bell = $('bell');
+  let serial = 0,
+    countRequest = 0,
+    rows = [],
+    busy = false;
+  function badge(n) {
+    if (!Number.isSafeInteger(n) || n < 0) throw new TypeError();
+    bell.hidden = false;
+    $('badge').hidden = !n;
+    $('badge').textContent = n > 99 ? '99+' : String(n);
+    bell.setAttribute('aria-label', 'Oznámení · nepřečteno ' + n);
+  }
+  async function refresh() {
+    if (
+      !auth.current ||
+      dialog.open ||
+      document.hidden ||
+      document.body.classList.contains('checking')
+    )
+      return;
+    const token = ++countRequest;
+    try {
+      const data = await auth.rpc('notifications', { p_action: 'count' });
+      if (token === countRequest) badge(data.unread);
+    } catch (e) {
+      if (token !== countRequest) return;
+      if (e.status === 401) return auth.logout();
+      bell.hidden = e.status === 404 && e.code === 'PGRST202';
+      $('badge').hidden = true;
+      bell.setAttribute('aria-label', 'Oznámení');
+    }
+  }
+  function clear() {
+    serial++;
+    countRequest++;
+    busy = false;
+    rows = [];
+    dialog.close();
+    body.inert = false;
+    body.replaceChildren();
+    status.textContent = '';
+    bell.hidden = true;
+    $('badge').textContent = '';
+    bell.setAttribute('aria-label', 'Oznámení');
+  }
+  function run(task) {
+    return async () => {
+      if (busy || !dialog.open) return;
+      const id = ++serial;
+      busy = true;
+      body.inert = true;
+      status.textContent = 'Načítám…';
+      const valid = () => id === serial && dialog.open;
+      try {
+        await task(valid);
+      } catch (e) {
+        if (!valid()) return;
+        if (e.status === 401) return auth.logout();
+        status.textContent = e.reason || 'Stav nelze ověřit. Zkus to znovu.';
+        if (!body.childElementCount) body.append(button('Zkusit znovu', list));
+      } finally {
+        if (id === serial) {
+          busy = false;
+          body.inert = false;
+          if (status.textContent === 'Načítám…') status.textContent = '';
+        }
+      }
+    };
+  }
+  function button(text, task, cls = '') {
+    const b = element('button', text, cls);
+    b.onclick = run(task);
+    return b;
+  }
+  function view(title, ...nodes) {
+    $('alertsTitle').textContent = title;
+    body.replaceChildren(...nodes);
+    dialog.scrollTop = 0;
+    $('alertsTitle').focus({ preventScroll: true });
+  }
+  const back = () => button('← Všechna oznámení', list, 'quiet');
+  async function list(valid, older = false) {
+    const data = await api.page(older ? rows.at(-1).id : null);
+    if (!valid()) return;
+    badge(data.unread);
+    const offset = older ? rows.length : 0;
+    rows = older ? [...rows, ...data.items] : data.items;
+    const tools = element('div', '', 'alertTools');
+    tools.append(button('E-maily', prefs, 'quiet'));
+    if (data.unread)
+      tools.append(
+        button(
+          'Označit vše jako přečtené',
+          async (ok) => {
+            const result = await api.markAllRead();
+            if (!ok()) return;
+            badge(result.unread);
+            plans.refreshNews();
+            await list(ok);
+            if (ok()) status.textContent = 'Přečteno. Návrhy zůstávají beze změny.';
+          },
+          'quiet',
+        ),
+      );
+    const feed = element('div', '', 'feed');
+    for (const row of rows) {
+      const b = button('', (ok) => detail(ok, row.id), 'alertRow' + (row.read_at ? '' : ' unread'));
+      const info = element('span', '');
+      info.append(
+        element('strong', labels[row.kind] || 'Oznámení'),
+        element('small', format.format(new Date(row.created_at))),
+      );
+      if (response[row.reaction]) info.append(element('em', response[row.reaction]));
+      b.append(element('span', row.read_at ? '' : '●', 'dot'), info, element('span', '›'));
+      if (!row.read_at)
+        b.setAttribute(
+          'aria-label',
+          'Nepřečteno · ' + [...info.children].map((c) => c.textContent).join(' · '),
+        );
+      feed.append(b);
+    }
+    if (!rows.length) feed.append(element('p', 'Zatím tu nejsou žádná oznámení.'));
+    view('Oznámení', tools, feed);
+    if (data.more) body.append(button('Starší oznámení', (ok) => list(ok, true)));
+    if (offset) requestAnimationFrame(() => feed.children[offset]?.focus());
+  }
+  async function detail(valid, id) {
+    const data = await api.markRead(id);
+    if (!valid()) return;
+    badge(data.unread);
+    const row = data.items[0];
+    if (row?.kind.startsWith('plan.')) plans.refreshNews();
+    if (!row) return view('Oznámení', back(), element('p', 'Oznámení už není dostupné.'));
+    view(
+      'Detail oznámení',
+      back(),
+      element('h3', labels[row.kind] || 'Oznámení'),
+      element('small', format.format(new Date(row.created_at))),
+      element(
+        'p',
+        row.reaction === 'pending'
+          ? 'Čeká na tebe. Přečtením se nic nepotvrdilo.'
+          : response[row.reaction] || 'Přečteno',
+      ),
+    );
+    const group = row.kind.split('.')[0];
+    const target = {
+      plan: 'Otevřít plán',
+      booking: 'Zobrazit rezervaci',
+      rights: 'Otevřít oprávnění',
+    }[group];
+    if (target && Object.hasOwn(labels, row.kind))
+      body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
+  }
+  async function navigate(valid, row, group) {
+    if (group === 'rights') {
+      const state = await auth.rpc('permissions', { p_action: 'read' });
+      if (!valid()) return;
+      if (state.version !== row.revision && row.kind === 'rights.propose') {
+        status.textContent = 'Tento návrh už není otevřený.';
+        return;
+      }
+      dialog.close();
+      $('permissions').click();
+      return;
+    }
+    if ($('ideaForm') && !confirm('Zahodit rozepsané změny a otevřít oznámení?')) return;
+    let card;
+    if (group === 'plan') {
+      const data = await auth.rpc('plans', { action: 'read', data: {} });
+      if (!valid()) return;
+      const item = data.items.find((i) => i.id === row.object_id);
+      if (item) {
+        plans.select(item.list_id);
+        plans.update(data);
+        plans.showPlans(true);
+        card = $('board').querySelector('[data-item="' + row.object_id + '"]');
+        if (card) card.querySelector('details').open = true;
+      }
+    } else {
+      const data = await auth.rpc('notifications', { p_action: 'booking', p_id: row.id });
+      if (!valid()) return;
+      if (data.starts_at) {
+        if (location.hash === '#plany')
+          history.replaceState(null, '', location.pathname + location.search);
+        plans.showPlans(false);
+        card = await calendar.openBooking(data.starts_at, row.object_id);
+      }
+    }
+    if (!valid()) return;
+    if (!card) {
+      status.textContent = 'Položku se nepodařilo najít. Zkus obnovit přehled.';
+      return;
+    }
+    dialog.close();
+    card.tabIndex = -1;
+    card.focus();
+    card.scrollIntoView({ block: 'center' });
+  }
+  async function prefs(valid) {
+    const current = await auth.rpc('mail_choices', {});
+    if (!valid()) return;
+    view(
+      'E-maily',
+      back(),
+      element('p', 'Která oznámení chceš dostávat také e-mailem? Ve zvonečku zůstanou všechna.'),
+    );
+    for (const [key, text] of Object.entries(categories)) {
+      const label = element('label', text);
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = key;
+      input.checked = current.categories.includes(key);
+      label.prepend(input);
+      body.append(label);
+    }
+    body.append(
+      element('p', 'Přihlašovací kódy budou chodit vždy.'),
+      button(
+        'Uložit výběr',
+        async (ok) => {
+          const chosen = [...body.querySelectorAll('input:checked')].map((i) => i.value);
+          const saved = await auth.rpc('mail_choices', {
+            p_categories: chosen,
+            p_revision: current.revision,
+          });
+          if (!ok()) return;
+          current.revision = saved.revision;
+          status.textContent = 'Výběr uložen.';
+        },
+        'primary',
+      ),
+    );
+  }
+  bell.onclick = () => {
+    countRequest++;
+    dialog.showModal();
+    run(list)();
+  };
+  $('dismissAlerts').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    serial++;
+    busy = false;
+    body.inert = false;
+    body.replaceChildren();
+    rows = [];
+    status.textContent = '';
+  };
+  $('board').addEventListener('newsread', refresh);
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(refresh, 60000);
+  return { clear, refresh };
+}

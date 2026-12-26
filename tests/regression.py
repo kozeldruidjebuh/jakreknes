@@ -36,6 +36,8 @@ def scenario(browser, role, width, modern=False):
             if path == "index.html" or (ROOT / "src" / Path(path).name == ROOT / path):
                 return route.fulfill(path=ROOT / path)
         name = urlsplit(req.url).path.split("/")[-1]
+        if name == "jr_notifications":
+            return route.fulfill(status=404, json={"code": "PGRST202"})
         if req.method != "POST" or name not in {*replies, "calendar-login", "jr_permissions", "jr_calendar_v3"}:
             errors.append(name)
             return route.abort()

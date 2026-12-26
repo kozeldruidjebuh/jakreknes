@@ -7,7 +7,10 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="./src/app.css">
-<header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
+<header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button><button id="bell" hidden aria-label="Oznámení" aria-haspopup="dialog"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 3 4 0"/></svg><span hidden id="badge"></span></button></header>
+<dialog id="alerts" aria-labelledby="alertsTitle">
+<div class="row"><h2 id="alertsTitle" tabindex="-1">Oznámení</h2><button id="dismissAlerts" aria-label="Zavřít oznámení">×</button></div>
+<div id="alertBody"></div><p role="status" id="alertStatus"></p></dialog>
 <div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="permissions" hidden>Oprávnění</button><button id="refresh">↻ Obnovit</button><small id="accessUntil" hidden></small></div><p id="notice" role="status"></p>
 <p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="board"></div><main>
 <section>

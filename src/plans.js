@@ -12,6 +12,28 @@ export function createPlans(auth) {
     $('showCal').classList.toggle('chosen', !on);
     if (on) renderPlans();
   }
+  function newsMarkup(news) {
+    const unread = news.filter((n) => !n.seen);
+    $('newsCount').textContent = unread.length ? ' (' + unread.length + ')' : '';
+    return (
+      '<details><summary>Oznámení · ' +
+      unread.length +
+      ' nových</summary>' +
+      (unread.length ? '<button data-act="seen">Označit jako přečtené</button>' : '') +
+      news.map((n) => '<p>' + (n.seen ? '' : '● ') + safe(n.message) + '</p>').join('') +
+      '</details>'
+    );
+  }
+  async function refreshNews() {
+    const current = board;
+    if (!current?.news.some((n) => !n.seen)) return;
+    const data = await rpc('plans', { action: 'read', data: {} }).catch(() => null);
+    if (!data || board !== current || !$('planNews')) return;
+    current.news = data.news;
+    const open = $('planNews').querySelector('details').open;
+    $('planNews').innerHTML = newsMarkup(current.news);
+    $('planNews').querySelector('details').open = open;
+  }
   function renderPlans() {
     const pane = $('board');
     if (!board) {
@@ -20,8 +42,6 @@ export function createPlans(auth) {
       return;
     }
     const { lists, items, news } = board;
-    const unread = news.filter((n) => !n.seen);
-    $('newsCount').textContent = unread.length ? ' (' + unread.length + ')' : '';
     if (!lists.some((l) => l.id === activeList)) activeList = lists[0]?.id || '';
     const list = lists.find((l) => l.id === activeList);
     const buttons = lists
@@ -138,12 +158,9 @@ export function createPlans(auth) {
       '<form id="newList" class="' +
       (list ? 'collapsed' : '') +
       '"><input aria-label="Název seznamu" name="name" required maxlength="60" placeholder="Třeba 🎭 Kultura"><button>+ Vytvořit seznam</button></form>' +
-      '<details><summary>Oznámení · ' +
-      unread.length +
-      ' nových</summary>' +
-      (unread.length ? '<button data-act="seen">Označit jako přečtené</button>' : '') +
-      news.map((n) => '<p>' + (n.seen ? '' : '● ') + safe(n.message) + '</p>').join('') +
-      '</details></section>' +
+      '<div id="planNews">' +
+      newsMarkup(news) +
+      '</div></section>' +
       '<section id="ideas">' +
       (list
         ? '<h2>' +
@@ -281,6 +298,7 @@ export function createPlans(auth) {
       board = result;
       activeList = result.selected || activeList;
       renderPlans();
+      if (action === 'seen') $('board').dispatchEvent(new Event('newsread'));
       planError('Uloženo.');
     } catch (err) {
       if (session !== auth.current) return;
@@ -330,6 +348,7 @@ export function createPlans(auth) {
 
   return {
     showPlans,
+    refreshNews,
     get data() {
       return board;
     },

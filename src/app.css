@@ -608,3 +608,160 @@ body.checking :is(main, #board, #tabs, #rights, header, #notice) {
   margin: 4px 0 8px;
   color: #52605c;
 }
+
+#logout {
+  margin-left: auto;
+}
+#bell,
+#dismissAlerts {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  flex-shrink: 0;
+  position: relative;
+  color: var(--accent);
+  padding: 0;
+  border-radius: 50%;
+}
+#badge {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  min-width: 21px;
+  padding: 1px 5px;
+  background: #ad462d;
+  color: white;
+  border: 2px solid #fff;
+  border-radius: 20px;
+  font: bold 12px/17px system-ui;
+}
+body.checking #alerts {
+  visibility: hidden;
+}
+#alerts {
+  width: min(475px, 94%);
+  max-height: 85dvh;
+  padding: clamp(16px, 4vw, 27px);
+  text-align: left;
+}
+#alertsTitle {
+  font-size: 26px;
+  outline: none;
+}
+#dismissAlerts {
+  font-size: 24px;
+  border: 0;
+  background: #f2f4ee;
+}
+.alertTools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#alerts .quiet {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  background: none;
+  padding: 12px 0;
+  border: none;
+  text-align: left;
+}
+#alerts .quiet:hover {
+  text-decoration: underline;
+}
+.feed {
+  display: grid;
+  gap: 7px;
+  margin: 6px 0 14px;
+}
+.alertRow {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 14px 12px;
+}
+.alertRow strong,
+.alertRow small {
+  display: block;
+}
+.alertRow small {
+  font-weight: 450;
+  margin-top: 3px;
+  color: #51645e;
+}
+.alertRow em {
+  display: inline-block;
+  font: 600 12px system-ui;
+  background: #fff0cd;
+  color: #785019;
+  border-radius: 20px;
+  margin-top: 8px;
+  padding: 4px 9px;
+}
+.alertRow.unread {
+  background: #e8f4ec;
+  border-color: #cfe4d7;
+}
+.alertRow:not(.unread) strong {
+  font-weight: 500;
+}
+.dot {
+  color: var(--accent);
+  align-self: start;
+  font-size: 13px;
+  line-height: 24px;
+}
+.alertRow > span:last-child {
+  color: var(--accent);
+  font-size: 24px;
+}
+#alerts label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  border-radius: 14px;
+  padding: 12px;
+}
+#alerts label input {
+  position: static;
+  opacity: 1;
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+#alerts .primary {
+  width: 100%;
+}
+#alertStatus:empty {
+  display: none;
+}
+#alerts h3 {
+  margin-bottom: 4px;
+}
+article[tabindex='-1']:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 370px) {
+  header .logo {
+    font-size: 18px;
+  }
+  #logout {
+    font-size: 11px;
+    padding: 8px 5px;
+  }
+  .alertTools {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  #alerts .quiet {
+    padding: 8px 0;
+  }
+}
