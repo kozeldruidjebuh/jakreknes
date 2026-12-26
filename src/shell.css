@@ -824,3 +824,74 @@ body.checking #activities {
 #book {
   scroll-margin: 20px;
 }
+.booking-actions {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.booking-actions button {
+  max-width: 100%;
+  margin: 4px 4px 4px 0;
+  white-space: normal;
+}
+.booking-actions details {
+  margin: 12px 0;
+}
+.booking-actions summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.booking-actions .danger,
+.booking-actions [role='alert'],
+.cancel-history h3,
+.days .booking-flag {
+  color: light-dark(#a02d21, #ffaf98);
+}
+.change-preview,
+.cancel-history {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  border-left: 4px solid var(--accent);
+}
+.cancel-history {
+  border-color: light-dark(#a02d21, #ffaf98);
+  margin-bottom: 12px;
+}
+.change-editor label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.change-editor input,
+.change-editor select,
+.change-editor fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+.change-editor input[type='checkbox'] {
+  position: static;
+  opacity: 1;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.change-editor fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.change-editor [hidden] {
+  display: none;
+}
+.change-preview > b {
+  display: block;
+  margin-top: 14px;
+  color: var(--accent);
+}
+.change-preview p,
+.cancel-history p {
+  margin: 6px 0 10px;
+}
