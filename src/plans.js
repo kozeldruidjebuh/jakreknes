@@ -283,6 +283,7 @@ export function createPlans(auth) {
       renderPlans();
       planError('Uloženo.');
     } catch (err) {
+      if (session !== auth.current) return;
       if (err.status === 401) return logout();
       planError(err.reason || 'Uložení se nepodařilo ověřit. Obnov seznam.');
     } finally {

@@ -542,3 +542,69 @@ article strong {
   min-height: 1.5em;
   color: var(--accent);
 }
+#login,
+#reconnect {
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 24px;
+}
+#signin small {
+  display: block;
+  line-height: 1.45;
+}
+#deviceChoice {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  border-radius: 12px;
+  margin: 6px 0 9px;
+  font-size: 15px;
+}
+#remember {
+  position: static;
+  opacity: 1;
+  accent-color: var(--accent);
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  margin: 0;
+}
+#resend,
+#leave {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+}
+#resend:disabled {
+  opacity: 1;
+  color: #586965;
+}
+#pin {
+  margin-bottom: 6px;
+}
+#modeHint {
+  color: #52605c;
+  margin-bottom: 8px;
+}
+#reconnect h2 {
+  font-size: 23px;
+}
+body.checking :is(main, #board, #tabs, #rights, header, #notice) {
+  visibility: hidden;
+}
+@media (max-height: 650px) {
+  #signin svg {
+    display: none;
+  }
+  #login {
+    padding: 14px;
+  }
+}
+
+#accessUntil {
+  display: block;
+  margin: 4px 0 8px;
+  color: #52605c;
+}
