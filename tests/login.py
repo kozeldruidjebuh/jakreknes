@@ -22,6 +22,7 @@ def scenario(browser):
             return route.abort()
         name = path.split("/")[-1]
         calls.append(name)
+        if name=="jr_theme": return route.fulfill(json="light")
         if mode["offline"]:
             return route.abort()
         if name == "calendar-login":
@@ -90,6 +91,7 @@ def scenario(browser):
         tab.wait_for_selector('body:not(.checking)', state='attached')
     assert calls.count("token") == 1
     assert page.evaluate("JSON.parse(localStorage['jr.device.v1']).refresh==='second'")
+    page.click("#settings")
     page.click("#logout")
     expect(other.locator("#login")).to_be_visible()
     for tab in [page, other]:

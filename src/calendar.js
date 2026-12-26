@@ -1,6 +1,6 @@
 import { calendarFile } from './ics.js';
 import { capabilities, loadCalendar } from './permissions.js';
-import { $, title, escapeText, safe } from './ui.js';
+import { $, title, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
   const { logout, rpc } = auth;
@@ -25,31 +25,60 @@ export function createCalendar(auth, planView) {
     while (d.getMonth() === month.getMonth()) {
       const key = dateKey(d),
         list = slots.filter((s) => covers(s, key));
-      const free = list.some((s) => !s.plan),
-        booked = list.some((s) => s.plan);
+      const active = key === selected;
+      const chips = list
+        .slice(0, 2)
+        .map(
+          (s) =>
+            '<span class="chip ' +
+            (s.booked ? 'confirmed' : 'available') +
+            '">' +
+            (s.booked ? '✓ ' + safe(s.plan || 'Potvrzeno') : '＋ Volno') +
+            '</span>',
+        )
+        .join('');
+      const label =
+        fmt(day(key), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+        (key === today ? ', dnes' : '') +
+        list.map((s) => (s.booked ? ', potvrzeno' : ', volno')).join('');
       html +=
         '<button data-day="' +
         key +
+        '" aria-label="' +
+        safe(label) +
+        '" aria-pressed="' +
+        active +
         '" class="' +
-        (free ? 'free ' : '') +
-        (today === key ? 'today ' : '') +
-        (key === selected ? 'active' : '') +
-        '">' +
+        (key === today ? 'today ' : '') +
+        (active ? 'active' : '') +
+        '"><span class="num">' +
         d.getDate() +
-        '<i>' +
-        (free ? '☨' : '') +
-        (booked ? '✓' : '') +
-        '</i></button>';
+        '</span><span class="chips">' +
+        chips +
+        (list.length > 2 ? '<span class="extra">+' + (list.length - 2) + '</span>' : '') +
+        '</span></button>';
       d.setDate(d.getDate() + 1);
     }
+    html += '<div></div>'.repeat((8 - d.getDay()) % 7);
     $('grid').innerHTML = html;
     detail();
   }
+  $('grid').onkeydown = (event) => {
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+    if (!delta) return;
+    const days = [...$('grid').querySelectorAll('button')];
+    const next = days[days.indexOf(event.target) + delta];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  };
   $('grid').onclick = (e) => {
     const b = e.target.closest('button');
     if (b) {
       selected = b.dataset.day;
       draw();
+      $('grid').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
       if (innerWidth <= 760) $('detail').scrollIntoView({ block: 'nearest' });
     }
   };
@@ -58,6 +87,10 @@ export function createCalendar(auth, planView) {
     selected = dateKey(month);
     save();
   }
+  $('today').onclick = () => {
+    reset();
+    save();
+  };
   $('next').onclick = () => move(1);
   $('prev').onclick = () => move(-1);
   const times = Array.from(
@@ -284,11 +317,18 @@ export function createCalendar(auth, planView) {
     const list = slots.filter((s) => covers(s, selected));
 
     let h =
-      '<small>' +
+      '<h2>' +
       title(fmt(day(selected), { weekday: 'long' })) +
-      '</small><h2>' +
+      ' ' +
       fmt(day(selected), { day: 'numeric', month: 'long' }) +
-      '</h2><p></p>';
+      '</h2><p class="summary">' +
+      list.length +
+      (list.length === 1
+        ? ' termín'
+        : list.length >= 2 && list.length <= 4
+          ? ' termíny'
+          : ' termínů') +
+      ' · Praha</p>';
     if (!list.length) h += '<p>Na tenhle den zatím žádný termín není.</p>';
     for (const s of list) {
       const manage = s.own && rights.offer;
@@ -298,14 +338,20 @@ export function createCalendar(auth, planView) {
         '"><div class="row"><strong>' +
         rangeText(s) +
         '</strong>';
-      if (s.plan) h += '<b>✓</b></div>' + escapeText(s.place) + '<br>' + escapeText(s.plan);
+      if (s.plan)
+        h +=
+          '<small class="confirmed statusTag">✓ Potvrzeno</small></div><strong>' +
+          safe(s.plan) +
+          '</strong><br>' +
+          safe(s.place);
       else if (!manage && (s.own || !rights.book))
         h += '<small>' + (s.own ? 'Vlastní nabídka' : 'Bez práva rezervovat') + '</small></div>';
       else if (!manage && !s.allowed.length) h += '</div>Aktivity se nepodařilo načíst.';
       else
         h +=
           '<button data-id="' + s.id + '">' + (manage ? 'Odebrat' : 'Vybrat') + '</button></div>';
-      if (!s.plan) h += '<small>' + s.allowed.join(' · ') + '</small>';
+      if (!s.plan)
+        h += '<small class="available statusTag">＋ Volno</small> ' + safe(s.allowed.join(' · '));
       if (s.booked && /^[a-f0-9-]{36}$/i.test(s.id))
         h += '<p><button data-export="' + s.id + '">Stáhnout termín (.ics)</button></p>';
       h += linked(s, manage) + '</article>';

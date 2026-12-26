@@ -24,6 +24,7 @@ def scenario(browser, width, role):
         name = path.split("/")[-1]
         data = r.request.post_data_json
         action = data.get("p_action")
+        if name=="jr_theme": return r.fulfill(json="light")
         if name=="calendar-login":
             out = dict(access_token="fake",expires_in=900) if "code" in data else {}
         elif name=="jr_my_role": out = role
@@ -103,6 +104,7 @@ def scenario(browser, width, role):
     p.click("text=Otevřít oprávnění")
     expect(p.locator("[data-op=accept]")).to_be_visible()
     p.click("#closeRights")
+    p.click("#settings")
     p.click("#logout")
     expect(p.locator("#bell")).to_be_hidden()
     assert not p.locator("#alertBody").inner_text()

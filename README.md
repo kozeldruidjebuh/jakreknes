@@ -20,6 +20,7 @@ python -m playwright install chromium
 python tests/regression.py
 python tests/login.py
 python tests/notifications.py
+python tests/shell.py
 ```
 
 Pokud je v PATH dostupný chromium, test použije tuto instalaci.

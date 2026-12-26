@@ -19,7 +19,7 @@ export function capabilities(role, rights) {
   const flags = rights?.flags ?? original;
   const offset = role === 'Daniel' ? 0 : 2;
   $('permissions').hidden = !rights;
-  $('permissions').textContent = rights?.pending ? 'Oprávnění · návrh' : 'Oprávnění';
+  $('rightsLabel').textContent = rights?.pending ? 'Oprávnění · návrh' : 'Oprávnění';
   return { offer: flags[offset], book: flags[offset + 1] };
 }
 

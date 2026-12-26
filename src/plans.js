@@ -6,6 +6,13 @@ export function createPlans(auth) {
     activeList = '',
     writing = false;
   function showPlans(on) {
+    $('pageTitle').textContent = on ? 'Nápady' : 'Kalendář';
+    document.title =
+      document.querySelector('.brand').textContent.trim() + ' · ' + $('pageTitle').textContent;
+    for (const id of ['showPlans', 'showCal']) {
+      if ((id === 'showPlans') === on) $(id).setAttribute('aria-current', 'page');
+      else $(id).removeAttribute('aria-current');
+    }
     $('board').hidden = !on;
     document.querySelector('main').hidden = on;
     $('showPlans').classList.toggle('chosen', on);
@@ -150,9 +157,9 @@ export function createPlans(auth) {
         '</select><button id="toggleList" aria-controls="newList" aria-expanded="false">+ Seznam</button></div>'
       : '';
     pane.innerHTML =
-      '<section><h2>Naše plány</h2>' +
+      '<section><h2>Seznamy</h2>' +
       mobile +
-      '<p class="desktopLists">Společné seznamy</p><div class="options desktopLists">' +
+      '<div class="options desktopLists">' +
       buttons +
       '</div>' +
       '<form id="newList" class="' +
