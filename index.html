@@ -48,10 +48,12 @@
 <p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="board"></div><main>
 <section>
 <nav><h2 id="month"></h2><div><button id="prev" aria-label="Předchozí měsíc"><svg aria-hidden="true" class="lucide lucide-chevron-left" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m15 18-6-6 6-6" /> </svg></button> <button id="next" aria-label="Další měsíc"><svg aria-hidden="true" class="lucide lucide-chevron-right" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m9 18 6-6-6-6" /> </svg></button> <button id="today">Dnes</button></div></nav>
+<div id="periodMode" role="group" aria-label="Rozsah kalendáře" hidden><button id="monthly" aria-pressed="true">Měsíc</button><button id="quarterly" aria-pressed="false">Čtvrtletí</button></div>
+<div id="jumpMonths" hidden></div>
 <div class="days" id="grid"></div>
-<div class="legend"><span>Volno</span><span>Potvrzeno</span><span>Čas v Praze</span></div>
+<div class="calendar-key"><span class="available">● Volno</span><span class="alternative">∥ Alternativy</span><span class="confirmed">◆ Potvrzeno</span><span class="proposed">△ Návrh</span><span class="cancelled">× Zrušeno</span><span>Čas v Praze</span></div>
 </section>
-<section id="detail"></section>
+<section id="detail" tabindex="-1"></section>
 </main>
 <dialog id="rights" aria-labelledby="rightsTitle">
 <h2 id="rightsTitle">Práva kalendáře</h2>

@@ -1,3 +1,11 @@
+import {
+  dayIndex,
+  period,
+  localRange,
+  coversDate,
+  alternativesFor,
+  renderMonth,
+} from './calendar-period.js';
 import { seriesBar, seriesMember, bindSeries } from './series.js';
 import { changePanel, bindChanges } from './booking-changes.js';
 import {
@@ -16,11 +24,14 @@ import { $, title, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
   const { logout, rpc } = auth;
-  let series = null,
+  let quarter = false,
+    enabled = false,
+    previews = [],
+    historyRows = [],
+    series = null,
     slots = [],
     records = [],
     selected,
-    month,
     busy = false;
   document.addEventListener('occurrencechange', ({ detail: change }) => {
     const slot = slots.find((s) => s.occurrence?.id === change.id);
@@ -32,85 +43,55 @@ export function createCalendar(auth, planView) {
   });
   function reset() {
     selected = dateKey(now());
-    month = day(selected);
-    month.setDate(1);
   }
-  function cancelled(key) {
-    return records.filter(
-      (c) =>
-        c.state === 'cancelled' &&
-        covers(
-          {
-            plan: true,
-            date: wall(c.body.start).slice(0, 10),
-            endDate: wall(c.body.end).slice(0, 10),
-            end: wall(c.body.end).slice(11),
-          },
-          key,
-        ),
-    );
+  function lookup(key) {
+    const stamp = wall(Date.now()).replace(' ', '');
+    return {
+      list: slots.filter((s) => (s.booked || s.endDate + s.end > stamp) && coversDate(s, key)),
+      cancelled: historyRows.filter((c) => coversDate(c, key)),
+      previews: previews.filter((p) => coversDate(p, key)),
+    };
   }
   function draw() {
-    $('month').textContent = title(fmt(month, { month: 'long', year: 'numeric' }));
-    const d = new Date(month);
-    let html = 'Po Út St Čt Pá So Ne'
-      .split(' ')
-      .map((s) => '<span>' + s + '</span>')
-      .join('');
-    html += '<div></div>'.repeat((d.getDay() + 6) % 7);
-    const today = dateKey(now());
-    while (d.getMonth() === month.getMonth()) {
-      const key = dateKey(d),
-        list = slots.filter((s) => covers(s, key));
-      const active = key === selected;
-      const flags = [
-        ...(cancelled(key).some(
-          (c) => (!c.mine && !c.ack) || (c.owner && c.restore === 'requested'),
-        )
-          ? ['Zrušeno']
-          : []),
-        ...(list.some((s) => s.record?.proposal) ? ['Změna'] : []),
-      ];
-      const chips =
-        flags.map((t) => '<span class="chip booking-flag">' + t + '</span>').join('') +
-        list
-          .slice(0, 2)
+    const view = period(selected, quarter);
+    $('month').textContent = view.label;
+    $('prev').setAttribute('aria-label', quarter ? 'Předchozí čtvrtletí' : 'Předchozí měsíc');
+    $('next').setAttribute('aria-label', quarter ? 'Další čtvrtletí' : 'Další měsíc');
+    $('periodMode').hidden = !enabled;
+    $('monthly').setAttribute('aria-pressed', String(!quarter));
+    $('quarterly').setAttribute('aria-pressed', String(quarter));
+    $('grid').className = quarter ? 'quarter-grid' : 'days';
+    $('grid').closest('main').classList.toggle('quarter-view', quarter);
+    $('jumpMonths').hidden = !quarter;
+    $('jumpMonths').innerHTML = quarter
+      ? view.months
           .map(
-            (s) =>
-              '<span class="chip ' +
-              (s.booked ? 'confirmed' : 'available') +
-              '">' +
-              (s.booked ? '✓ ' + safe(s.plan || 'Potvrzeno') : '＋ Volno') +
-              '</span>',
+            (m, i) =>
+              '<button data-jump="' + i + '">' + title(fmt(m, { month: 'long' })) + '</button>',
           )
-          .join('');
-      const label =
-        fmt(day(key), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
-        (key === today ? ', dnes' : '') +
-        flags.map((t) => ', ' + t).join('') +
-        list.map((s) => (s.booked ? ', potvrzeno' : ', volno')).join('');
-      html +=
-        '<button data-day="' +
-        key +
-        '" aria-label="' +
-        safe(label) +
-        '" aria-pressed="' +
-        active +
-        '" class="' +
-        (key === today ? 'today ' : '') +
-        (active ? 'active' : '') +
-        '"><span class="num">' +
-        d.getDate() +
-        '</span><span class="chips">' +
-        chips +
-        (list.length > 2 ? '<span class="extra">+' + (list.length - 2) + '</span>' : '') +
-        '</span></button>';
-      d.setDate(d.getDate() + 1);
-    }
-    html += '<div></div>'.repeat((8 - d.getDay()) % 7);
-    $('grid').innerHTML = html;
+          .join('')
+      : '';
+    const today = dateKey(now());
+    $('grid').innerHTML = view.months
+      .map((m) => renderMonth(m, quarter, selected, today, lookup))
+      .join('');
     detail();
   }
+  $('jumpMonths').onclick = (e) => {
+    const m = $('grid').children[e.target.dataset.jump];
+    if (m) {
+      m.scrollIntoView({ block: 'start' });
+      m.querySelector('button').focus({ preventScroll: true });
+    }
+  };
+  function switchPeriod(value) {
+    if (!enabled || quarter === value || busy) return;
+    quarter = value;
+
+    save();
+  }
+  $('monthly').onclick = () => switchPeriod(false);
+  $('quarterly').onclick = () => switchPeriod(true);
   $('grid').onkeydown = (event) => {
     const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
     if (!delta) return;
@@ -127,11 +108,15 @@ export function createCalendar(auth, planView) {
       selected = b.dataset.day;
       draw();
       $('grid').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-      if (innerWidth <= 760) $('detail').scrollIntoView({ block: 'nearest' });
+      if (innerWidth <= 1000 || (quarter && innerWidth <= 1250)) {
+        $('detail').scrollIntoView({ block: 'start' });
+        if (quarter) $('detail').focus({ preventScroll: true });
+      }
     }
   };
   function move(n) {
-    month.setMonth(month.getMonth() + n);
+    const month = period(selected, quarter).start;
+    month.setMonth(month.getMonth() + n * (quarter ? 3 : 1));
     selected = dateKey(month);
     save();
   }
@@ -145,13 +130,6 @@ export function createCalendar(auth, planView) {
     { length: 97 },
     (_, i) => pad(Math.floor(i / 4)) + ':' + pad((i % 4) * 15),
   );
-  function covers(s, k) {
-    return (
-      (s.plan || s.endDate + s.end > wall(Date.now()).replace(' ', '')) &&
-      s.date <= k &&
-      (s.endDate > k || (s.endDate === k && s.end !== '00:00'))
-    );
-  }
   function rangeText(s) {
     const stamp = (k) => fmt(day(k), { day: 'numeric', month: 'numeric', year: 'numeric' });
     return s.date === s.endDate
@@ -384,7 +362,8 @@ export function createCalendar(auth, planView) {
   }
   function detail() {
     const box = $('detail');
-    const list = slots.filter((s) => covers(s, selected));
+    const { list, cancelled, previews: pending } = lookup(selected);
+    const alternativesToday = alternativesFor(list, selected);
 
     let h =
       '<h2>' +
@@ -399,14 +378,30 @@ export function createCalendar(auth, planView) {
           ? ' termíny'
           : ' termínů') +
       ' · Praha</p>';
-    for (const c of cancelled(selected))
+    if (quarter) h += '<button id="backToGrid">↑ Zpět na čtvrtletí</button>';
+    h += dayIndex(list, cancelled, alternativesToday);
+    for (const p of pending) {
+      if (p.kind === 'change' && list.some((t) => t.id === p.id)) continue;
+      h +=
+        '<div class="proposal-link"><strong>△ ' +
+        (p.kind === 'series' ? 'Návrh série' : 'Navržený čas') +
+        '</strong><p>' +
+        rangeText(p) +
+        ' · Čas zatím není blokovaný.</p><button data-preview="' +
+        safe(p.id) +
+        '">Zobrazit návrh</button></div>';
+    }
+    for (const c of cancelled)
       h += '<div data-slot="' + safe(c.id) + '">' + changePanel(c, rights.offer) + '</div>';
-    if (!list.length && !cancelled(selected).length)
+    if (!list.length && !cancelled.length && !pending.length)
       h += '<p>Na tenhle den zatím žádný termín není.</p>';
     for (const s of list) {
       const manage = s.own && rights.offer;
+      const alt = alternativesToday.has(s.id);
       h +=
-        '<article data-slot="' +
+        '<article class="' +
+        (alt ? 'option-slot' : '') +
+        '" data-slot="' +
         safe(s.id) +
         '"><div class="row"><strong>' +
         rangeText(s) +
@@ -427,7 +422,9 @@ export function createCalendar(auth, planView) {
         h += '<div class="offer-author">Nabízí ' + safe(s.author) + '</div>';
       if (!s.plan)
         h +=
-          '<small class="available statusTag">＋ Volno</small> ' +
+          (alt
+            ? '<small class="alternative statusTag">∥ Alternativa</small> '
+            : '<small class="available statusTag">＋ Volno</small> ') +
           safe(s.allowed.map((v) => (v === 'Jiné' ? s.other : v)).join(' · '));
       if (s.booked && /^[a-f0-9-]{36}$/i.test(s.id))
         h += '<p><button data-export="' + s.id + '">Stáhnout termín (.ics)</button></p>';
@@ -459,6 +456,34 @@ export function createCalendar(auth, planView) {
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
+    for (const btn of box.querySelectorAll('[data-jump-slot]'))
+      btn.onclick = () => {
+        const el = [...box.querySelectorAll('[data-slot]')].find(
+          (t) => t.dataset.slot === btn.dataset.jumpSlot,
+        );
+        if (el) {
+          el.tabIndex = -1;
+          el.focus({ preventScroll: true });
+          el.scrollIntoView({ block: 'start' });
+        }
+      };
+    if ($('backToGrid'))
+      $('backToGrid').onclick = () => {
+        const el = $('grid').querySelector('[aria-pressed=true]');
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: 'center' });
+      };
+    for (const btn of box.querySelectorAll('[data-preview]'))
+      btn.onclick = async () => {
+        const p = pending.find((t) => t.id === btn.dataset.preview);
+        if (p.kind === 'series') box.querySelector('[data-series="review-' + p.id + '"]')?.click();
+        else {
+          selected = wall(p.original).slice(0, 10);
+          await save();
+          box.querySelector('[data-slot="' + p.id + '"]')?.scrollIntoView({ block: 'start' });
+        }
+      };
+    box.onclick = null;
     const seriesSession = auth.current;
     bindSeries(box, {
       rpc,
@@ -470,8 +495,6 @@ export function createCalendar(auth, planView) {
         if (auth.current !== seriesSession) return;
         if (result.stamp) {
           selected = wall(result.stamp).slice(0, 10);
-          month = day(selected);
-          month.setDate(1);
         }
         await save();
       },
@@ -484,8 +507,6 @@ export function createCalendar(auth, planView) {
       const item = records.find((c) => c.id === args.p_slot);
       if (args.p_action === 'accept' && item?.proposal) {
         selected = wall(item.proposal.start).slice(0, 10);
-        month = day(selected);
-        month.setDate(1);
       }
       await save();
     });
@@ -679,10 +700,8 @@ export function createCalendar(auth, planView) {
   let rights = { offer: false, book: false };
   let extrasReady = false;
   async function calendar() {
-    const next = new Date(month);
-    next.setMonth(next.getMonth() + 1);
     const session = auth.current;
-    const span = { p_from: utc(dateKey(month), '00:00'), p_to: utc(dateKey(next), '00:00') };
+    const { span } = period(selected, quarter);
     const snapshot = await loadCalendar(rpc, span);
     const [extras, plans] = Array.isArray(snapshot.agenda)
       ? [snapshot.attachments, { browser: true, items: snapshot.agenda, news: [], lists: [] }]
@@ -696,7 +715,15 @@ export function createCalendar(auth, planView) {
     settings = snapshot.catalog ?? null;
     $('openActivities').hidden = !settings;
     series = snapshot.series || null;
+    enabled = snapshot.quarter === true;
     records = snapshot.bookings || [];
+    historyRows = records
+      .filter((c) => c.state === 'cancelled')
+      .map((c) => ({ ...c, ...localRange(c.body.start, c.body.end) }));
+    previews = (snapshot.previews || []).map((p) => ({
+      ...p,
+      ...localRange(p.starts_at, p.ends_at),
+    }));
     const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
     planView.update(plans);
@@ -782,7 +809,7 @@ export function createCalendar(auth, planView) {
     } catch (err) {
       if (session !== auth.current) return;
       if (err.status === 401) return logout('Přihlas se prosím znovu.');
-      if (err.reason) {
+      if (err.reason && q.action && !saved) {
         msg.textContent = '';
         warn(err.reason);
         $('warning').scrollIntoView({ block: 'nearest' });
@@ -790,6 +817,8 @@ export function createCalendar(auth, planView) {
       }
       slots = [];
       records = [];
+      historyRows = [];
+      previews = [];
       series = null;
       draw();
       $('detail').textContent = 'Obnov kalendář pro zobrazení termínů.';
@@ -824,35 +853,41 @@ export function createCalendar(auth, planView) {
     },
     async openBooking(stamp, id) {
       selected = wall(stamp).slice(0, 10);
-      month = day(selected);
-      month.setDate(1);
+
       await save();
       return $('detail').querySelector('[data-slot="' + id + '"]');
+    },
+    get quarter() {
+      return quarter;
     },
     get selected() {
       return selected;
     },
     clear() {
+      quarter = false;
+      enabled = false;
       settings = null;
       alternatives = false;
       $('openActivities').hidden = true;
       rights = { offer: false, book: false };
       slots = [];
       records = [];
+      historyRows = [];
+      previews = [];
       series = null;
       reset();
       draw();
     },
     async restore(view) {
       reset();
+      quarter = view?.quarter === true;
       if (
         view &&
         /^\d{4}-\d{2}-\d{2}$/.test(view.selected) &&
         dateKey(day(view.selected)) === view.selected
       ) {
         selected = view.selected;
-        month = day(selected);
-        month.setDate(1);
+
         planView.select(view.activeList || '');
       }
 

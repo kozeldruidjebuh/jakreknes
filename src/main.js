@@ -18,6 +18,7 @@ const auth = createSession({
   restore: (view) => calendar.restore(view),
   readView: () => ({
     selected: calendar.selected,
+    quarter: calendar.quarter,
     activeList: plans.activeList,
     plans: !$('board').hidden,
   }),
