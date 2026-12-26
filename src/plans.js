@@ -21,6 +21,9 @@ export function createPlans(auth) {
     }
   });
   function showPlans(on, render = true) {
+    $('taskBoard').hidden = true;
+    $('showTasks').removeAttribute('aria-current');
+    $('showTasks').classList.remove('chosen');
     $('pageTitle').textContent = on ? 'Nápady' : 'Kalendář';
     document.title =
       document.querySelector('.brand').textContent.trim() + ' · ' + $('pageTitle').textContent;

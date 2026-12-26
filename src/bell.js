@@ -2,6 +2,17 @@ import { $ } from './ui.js';
 import { createInbox } from './inbox.js';
 
 const labels = {
+  'task.offer': 'Nový úkol k přijetí',
+  'task.accept': 'Úkol přijat',
+  'task.decline': 'Úkol odmítnut',
+  'task.change': 'Návrh změny úkolu',
+  'task.approve': 'Změna úkolu přijata',
+  'task.reject': 'Změna úkolu odmítnuta',
+  'task.withdraw': 'Návrh změny úkolu stažen',
+  'task.report': 'Splnění úkolu čeká na potvrzení',
+  'task.return': 'Úkol vrácen k doplnění',
+  'task.complete': 'Splnění úkolu potvrzeno',
+  'task.cancel': 'Zrušení úkolu na vědomí',
   'plan.propose': 'Nový návrh plánu',
   'plan.update': 'Změna plánu',
   'rights.propose': 'Návrh změny oprávnění',
@@ -46,7 +57,7 @@ function element(tag, text, cls = '') {
   return node;
 }
 
-export function setupBell(auth, plans, calendar) {
+export function setupBell(auth, plans, calendar, tasks) {
   const api = createInbox(auth.rpc),
     dialog = $('alerts'),
     body = $('alertBody'),
@@ -210,6 +221,7 @@ export function setupBell(auth, plans, calendar) {
     }
     const group = row.kind.split('.')[0];
     const target = {
+      task: 'Otevřít úkol',
       plan: 'Otevřít plán',
       series:
         row.kind === 'series.propose' && row.reaction === 'pending' ? 'Zkontrolovat sérii' : null,
@@ -221,6 +233,12 @@ export function setupBell(auth, plans, calendar) {
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'task') {
+      if (!tasks.canOpen()) return;
+      dialog.close();
+      await tasks.open(row.object_id, true);
+      return;
+    }
     if (group === 'series') {
       if ($('ideaForm') && !confirm('Zahodit rozepsané změny a otevřít sérii?')) return;
       dialog.close();
