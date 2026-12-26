@@ -13,6 +13,14 @@ const actions = new Set([
   'move_shared',
 ]);
 
+function freezePreview(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freezePreview(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 // One pending preview per session. Keep the ticket out of the rendering layer.
 export function createLibrary(auth) {
   let pending,
@@ -73,8 +81,7 @@ export function createLibrary(auth) {
         (data.destination !== request.destination || data.items.length !== 1))
     )
       throw new TypeError('Invalid preview');
-    const items = Object.freeze(data.items.map((item) => Object.freeze({ ...item })));
-    const view = Object.freeze({ ...data, items, expires });
+    const view = freezePreview({ ...data, expires });
     pending = { session, ticket, view };
     return view;
   }
