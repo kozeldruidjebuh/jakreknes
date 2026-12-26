@@ -2,6 +2,12 @@ import { $ } from './ui.js';
 import { createInbox } from './inbox.js';
 
 const labels = {
+  'progress.manual': 'Splnění cíle k potvrzení',
+  'progress.participation': 'Účast k potvrzení',
+  'progress.confirm': 'Potvrzení přijato',
+  'progress.reject': 'Potvrzení odmítnuto',
+  'progress.withdraw': 'Potvrzení staženo',
+  'progress.achieved': 'Cíl splněn',
   'goal.propose': 'Návrh ve stromu úspěchů',
   'goal.accept': 'Návrh cíle přijat',
   'goal.reject': 'Návrh cíle odmítnut',
@@ -231,6 +237,7 @@ export function setupBell(auth, plans, calendar, tasks, getGoals) {
     const group = row.kind.split('.')[0];
     const target = {
       goal: 'Otevřít návrh',
+      progress: 'Otevřít detail',
       reward: 'Otevřít odměnu',
       task: 'Otevřít úkol',
       plan: 'Otevřít plán',
@@ -244,6 +251,12 @@ export function setupBell(auth, plans, calendar, tasks, getGoals) {
       body.append(button(target, (ok) => navigate(ok, row, group), 'primary'));
   }
   async function navigate(valid, row, group) {
+    if (group === 'progress') {
+      if (!tasks.canOpen()) return;
+      await getGoals().event(row.kind, row.object_id);
+      dialog.close();
+      return;
+    }
     if (group === 'goal') {
       if (!tasks.canOpen()) return;
       await getGoals().proposal(row.object_id);

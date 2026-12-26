@@ -83,10 +83,14 @@ function createRewardBoard(auth, browser, onChange) {
   async function refresh() {
     if (!panel?.isConnected) return;
     const token = ++seq;
-    const add = task?.mine && ['accepted', 'offered', 'reported'].includes(task.state);
+    const add = task?.achievement
+      ? task.allow
+      : task?.mine && ['accepted', 'offered', 'reported'].includes(task.state);
     try {
       const { items, more } = await api.list(
-        task ? { target: task.id, origin: 'task', offset } : { earned: true, offset },
+        task
+          ? { target: task.id, origin: task.achievement ? 'achievement' : 'task', offset }
+          : { earned: true, offset },
       );
       if (token !== seq || !panel.isConnected) return;
       panel.hidden = !!task && !add && !items.length && !offset;
@@ -107,7 +111,8 @@ function createRewardBoard(auth, browser, onChange) {
     panel.className = 'rw-panel';
     panel.hidden = !!item;
     if (!item) panel.innerHTML = '<p role="status">Načítám odměny…</p>';
-    if (item) root.querySelector('.tb-columns>div>section').after(panel);
+    if (item?.achievement) root.append(panel);
+    else if (item) root.querySelector('.tb-columns>div>section').after(panel);
     else root.querySelector('.tb-tabs').after(panel);
     panel.onclick = (e) => {
       const b = e.target.closest('[data-rw]');
@@ -203,7 +208,7 @@ function createRewardBoard(auth, browser, onChange) {
   function editor() {
     draw(
       'Přidat odměnu',
-      `<p>Za úkol „${safe(task.current.description)}“</p><form>
+      `<p>Za ${task.achievement ? 'cíl' : 'úkol'} „${safe(task.achievement ? task.title : task.current.description)}“</p><form>
  <label>Viditelnost<select name="visibility">${Object.entries(labels)
    .map(([v, t]) => `<option value="${v}">${t}</option>`)
    .join('')}</select></label>
@@ -212,7 +217,7 @@ function createRewardBoard(auth, browser, onChange) {
  <div class="rw-idea"></div>
  <fieldset><label>Název nové odměny<input required name="title" maxlength="200" placeholder="Třeba večeře pro dva"></label>
  <label>Podrobnosti<textarea name="note" rows="3" maxlength="4000"></textarea></label></fieldset>
- <small>Uložený příslib už nepůjde změnit. K úkolu můžeš přidat další odměny.</small>
+ <small>Uložený příslib už nepůjde změnit. Další odměny můžeš přidat později.</small>
  <button class="primary">Přislíbit odměnu</button></form>`,
     );
   }
@@ -373,7 +378,8 @@ function createRewardBoard(auth, browser, onChange) {
   function submit(fields) {
     if (!card) {
       if (!idea && !fields.title.trim()) throw { reason: 'Vyplň název odměny.' };
-      return save(api.prepare('promise', task, { items: [{ ...fields, idea }] }));
+      const items = [{ ...fields, idea }];
+      return save(task.achievement ? task.promise(items) : api.prepare('promise', task, { items }));
     }
     if (fields.mode === 'existing') {
       if (!choice) throw { reason: 'Vyber potvrzenou aktivitu a zkontroluj její detail.' };

@@ -548,3 +548,100 @@ body.checking #goalBoard {
     font-size: 14px;
   }
 }
+.gp-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 16px 0;
+}
+.gp-path span {
+  background: var(--soft);
+  color: var(--accent);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-weight: 700;
+}
+.gp-start .gp-period {
+  font-size: 14px;
+  color: var(--accent);
+}
+.gp-start strong {
+  display: block;
+  margin: 18px 0 10px;
+}
+.gp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.gp-actions button {
+  font-size: 14px;
+  padding: 10px 12px;
+}
+.gp-actions button:first-child {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 700;
+}
+.gp-play {
+  margin-top: 16px;
+}
+.gp-people {
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.gp-people > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+}
+.gp-people .gp-actions {
+  margin: 0;
+}
+.gp-people .gp-actions button {
+  background: var(--paper);
+}
+.gp-people p:empty,
+.gp-play p:empty {
+  display: none;
+}
+.gc-detail .rw-panel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 0 0;
+  margin-top: 18px;
+  box-shadow: none;
+}
+.gc-detail .rw-line button {
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.gc-detail .rw-card {
+  padding: 10px;
+}
+.gc-detail .rw-line h3 {
+  font-size: 16px;
+}
+.gc-empty [data-starter] {
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  .ge-notice + .gc-grid .gc-stage {
+    height: clamp(290px, calc(100dvh - 396px), 644px);
+  }
+}
+.gp-focus {
+  outline: 2px solid var(--accent);
+  border-radius: 10px;
+  padding: 8px;
+}

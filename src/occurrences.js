@@ -1,3 +1,4 @@
+import { participation } from './goal-play.js';
 import { safe } from './ui.js';
 import { button, readIdea } from './idea-fields.js';
 
@@ -47,7 +48,7 @@ const stamp = new Intl.DateTimeFormat('cs-CZ', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
-export async function showOccurrence({ auth, modal, run, definition, changed }, id) {
+export async function showOccurrence({ auth, modal, run, definition, changed }, id, focus) {
   const body = modal('Průběh termínu'),
     dialog = body.closest('dialog');
   body.textContent = 'Načítám…';
@@ -141,6 +142,7 @@ export async function showOccurrence({ auth, modal, run, definition, changed }, 
               : '<p>Oba jste potvrdili stejnou verzi.</p>'),
         );
       }
+      if (row.status === 'verified') participation(body, auth, row, changed, focus);
       body.onclick = (e) => {
         const key = e.target.closest('[data-do]')?.dataset.do;
         if (key === 'confirm') run(dialog, () => send());

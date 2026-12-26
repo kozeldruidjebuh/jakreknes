@@ -1,3 +1,5 @@
+import { starters, play } from './goal-play.js';
+import { createRewardBoard } from './reward-board.js';
 import { editor, allowedParents } from './goal-editor.js';
 import { $, safe, title, showPage } from './ui.js';
 import { createGoals } from './goals.js';
@@ -113,8 +115,9 @@ function details(n, index) {
  <p>${safe(n.body.description)}</p><small>${p.manual ? 'Potvrzují oba' : `${source[r.kind]} · ${r.participant === 'pair' ? 'oba' : safe(title(r.participant))} · ${r.history ? 'včetně historie' : 'od odemknutí'}`}</small>
  ${n.parents.length ? `<h4>${n.parents.length === 1 ? 'Vyžaduje' : n.gate === 'all' ? 'Vyžaduje všechny cíle' : 'Stačí jeden z cílů'}</h4>${n.parents.map((id) => `<button class="gc-parent" data-parent="${safe(id)}">${icon(index.get(id).p.state)}${safe(index.get(id).body.title)}</button>`).join('')}` : ''}`;
 }
-function createGoalCanvas(auth, notify) {
-  const root = $('goalBoard'),
+function createGoalCanvas(auth, notify, browser) {
+  const rewards = createRewardBoard(auth, browser, notify),
+    root = $('goalBoard'),
     api = createGoals(auth.rpc),
     progress = createProgress(auth.rpc);
   let serial = 0,
@@ -124,6 +127,7 @@ function createGoalCanvas(auth, notify) {
   function clear() {
     serial++;
     dispose();
+    rewards.clear();
     saving = false;
     selected = null;
     root.hidden = true;
@@ -133,6 +137,7 @@ function createGoalCanvas(auth, notify) {
     if (saving) return;
     const token = ++serial;
     dispose();
+    rewards.clear();
     if (location.hash === '#plany')
       history.replaceState(null, '', location.pathname + location.search);
     showPage('showGoals');
@@ -162,6 +167,7 @@ function createGoalCanvas(auth, notify) {
       if (!items.length) {
         root.innerHTML = `<section class="gc-empty">${icon('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p><button class="primary" data-ge="create">Vytvořit strom</button></section>`;
         attach(null, []);
+        starters(root, auth, open);
         return;
       }
       selected = items.find((t) => t.id === preferred)?.id || items[0].id;
@@ -202,7 +208,10 @@ function createGoalCanvas(auth, notify) {
  }`;
       $('gc-tree').onchange = (e) => open(e.target.value);
       const edit = attach(graph, nodes);
+      starters(root, auth, open);
       if (nodes.length) dispose = scene(graph, nodes, token, edit, focus, editing);
+      if (focus && !editing && nodes.length && matchMedia('(max-width: 1000px)').matches)
+        root.querySelector('.gc-detail').scrollIntoView({ block: 'start' });
       if (proposal) edit.review(graph.pending.find((p) => p.id === proposal.id) || proposal);
     } catch (e) {
       if (token !== serial) return;
@@ -290,7 +299,20 @@ function createGoalCanvas(auth, notify) {
     function select(n, reveal = false) {
       chosen = n;
       for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(n.id === id));
+      rewards.clear();
       aside.innerHTML = details(n, index);
+      if (!moving) {
+        play(aside, progress, auth.rpc, tree, n, () => {
+          if (token === serial && !root.hidden) open(tree.id, n.id, 'Aktuální stav cíle');
+        });
+        rewards.mount(aside, {
+          achievement: true,
+          id: n.id,
+          title: n.body.title,
+          allow: n.p.state !== 'achieved' && (!tree.owner || !tree.editable),
+          promise: (items) => api.prepare('promise', tree, { node: n, items }),
+        });
+      }
       if (moving) {
         aside.insertAdjacentHTML(
           'beforeend',
@@ -583,6 +605,16 @@ function createGoalCanvas(auth, notify) {
   }
   return {
     open,
+    async event(kind, id) {
+      const token = serial;
+      const target =
+        kind === 'progress.achieved'
+          ? { ...(await auth.rpc('starter', { p_action: 'node', p_data: { node: id } })), node: id }
+          : await progress.claim(id);
+      if (token !== serial) return;
+      if (target.occurrence) return browser.occurrence(target.occurrence, target);
+      await open(target.tree, target.node);
+    },
     async proposal(id) {
       const token = serial;
       const p = await api.proposal(id);
