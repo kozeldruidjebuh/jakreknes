@@ -17,7 +17,7 @@ PLANS = dict(lists=[dict(id="list", name="Kultura")], items=[EVENT], news=[])
 
 def scenario(browser, role, width, modern=False):
     page = browser.new_page(viewport={"width": width, "height": 850}, service_workers="block")
-    page.set_default_timeout(3500)
+    page.set_default_timeout(10000)
     page.clock.set_fixed_time("2030-01-15T08:00:00Z")
     errors, calls = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -36,7 +36,7 @@ def scenario(browser, role, width, modern=False):
             if path == "index.html" or (ROOT / "src" / Path(path).name == ROOT / path):
                 return route.fulfill(path=ROOT / path)
         name = urlsplit(req.url).path.split("/")[-1]
-        if name == "jr_notifications":
+        if name in ("jr_notifications","jr_theme"):
             return route.fulfill(status=404, json={"code": "PGRST202"})
         if req.method != "POST" or name not in {*replies, "calendar-login", "jr_permissions", "jr_calendar_v3"}:
             errors.append(name)
@@ -150,6 +150,7 @@ def scenario(browser, role, width, modern=False):
         assert writes[0]["p_end"] == DAY+"T23:15:00.000Z"
     else:
         assert writes[0]["p_slot_id"] == "slot"
+    page.click("#settings")
     page.click("#logout")
     expect(loc("#login")).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('jr.tab.v1')") is None

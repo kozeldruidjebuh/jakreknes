@@ -3,12 +3,11 @@
 }
 body {
   margin: 0;
-  color: #203333;
-  background: #f6f5ee;
+  color: var(--ink);
+  background: var(--bg);
   font:
     16px/1.5 system-ui,
     sans-serif;
-  --accent: #1b6057;
 }
 header,
 main {
@@ -25,7 +24,7 @@ nav,
 }
 header {
   height: 96px;
-  border-bottom: 1px solid #dcded4;
+  border-bottom: 1px solid var(--line);
 }
 .logo,
 h1,
@@ -53,8 +52,8 @@ main {
 }
 section,
 dialog {
-  background: #fffffc;
-  border: 1px solid #e0e3da;
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 26px;
   padding: clamp(16px, 3vw, 34px);
   color: inherit;
@@ -78,9 +77,9 @@ select {
   font: inherit;
   color: inherit;
   padding: 11px 15px;
-  border: 1px solid #d8ded5;
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: white;
+  background: var(--paper);
   min-width: 0;
 }
 input {
@@ -94,8 +93,8 @@ select {
 button:hover:enabled,
 .chosen,
 label:has(:checked) {
-  background: #dceee4;
-  border-color: #83ad99;
+  background: var(--soft);
+  border-color: var(--accent);
 }
 button.primary,
 .days .active {
@@ -108,7 +107,7 @@ button.primary,
   margin-top: 14px;
 }
 button.primary:hover:enabled {
-  background: #12493f;
+  background: var(--accent);
 }
 button:disabled {
   opacity: 0.42;
@@ -129,8 +128,8 @@ button:disabled {
   border-color: transparent;
 }
 .days .free {
-  background: #e1efe6;
-  color: #10554b;
+  background: var(--soft);
+  color: var(--accent);
 }
 .days .today {
   border-color: #b88039;
@@ -154,13 +153,13 @@ h2 {
   font-size: 30px;
 }
 p {
-  color: #536561;
+  color: var(--muted);
   font-size: 15px;
 }
 label {
   cursor: pointer;
   padding: 8px 13px;
-  border: 1px solid #d8ded5;
+  border: 1px solid var(--border);
   border-radius: 24px;
   position: relative;
 }
@@ -170,7 +169,7 @@ label input {
   width: 1px;
 }
 label:focus-within {
-  outline: 2px solid #1b6057;
+  outline: 2px solid var(--accent);
 }
 .options {
   display: flex;
@@ -186,12 +185,12 @@ h3 {
   margin: 21px 0 9px;
 }
 article {
-  border-top: 1px solid #e0e3da;
+  border-top: 1px solid var(--line);
   padding: 12px 0;
   overflow-wrap: anywhere;
 }
 #notice {
-  color: #854422;
+  color: var(--warning);
   max-width: 92%;
   margin: auto;
   text-align: center;
@@ -227,7 +226,7 @@ article {
 
 .days .active,
 .days .active:hover {
-  background: #1b6057;
+  background: var(--accent);
   color: white;
 }
 form .row small {
@@ -246,7 +245,7 @@ form .row select {
   color: var(--accent);
   font-size: 14px;
   padding: 7px 12px;
-  background: #e1efe6;
+  background: var(--soft);
   border: 0;
   margin-top: 4px;
 }
@@ -267,7 +266,7 @@ article strong {
 }
 #error,
 #warning {
-  color: #943b21;
+  color: var(--warning);
 }
 #pin {
   text-align: center;
@@ -286,7 +285,7 @@ article strong {
   font-size: 14px;
 }
 .days button.active:hover:enabled {
-  background: #1b6057;
+  background: var(--accent);
 }
 @media (max-width: 440px) {
   header .logo {
@@ -324,7 +323,7 @@ article strong {
   margin: 4px 0;
 }
 #board textarea {
-  border: 1px solid #d8ded5;
+  border: 1px solid var(--border);
   width: 100%;
   padding: 12px;
   border-radius: 14px;
@@ -382,7 +381,7 @@ article strong {
 #ideas article summary time {
   font-size: 13px;
   margin-left: 8px;
-  color: #567069;
+  color: var(--muted);
 }
 #ideas article summary:hover {
   color: var(--accent);
@@ -456,11 +455,11 @@ article strong {
 #ideaForm .actions {
   position: sticky;
   bottom: 0;
-  background: #fffffc;
+  background: var(--paper);
   display: flex;
   gap: 8px;
   padding: 8px 0;
-  border-top: 1px solid #d8ded5;
+  border-top: 1px solid var(--border);
 }
 #ideaForm .actions .primary {
   flex: 1;
@@ -486,8 +485,8 @@ article strong {
   }
   #board .mobileLists select {
     flex: 1;
-    background: #e1efe6;
-    border-color: #83ad99;
+    background: var(--soft);
+    border-color: var(--accent);
     font-weight: 600;
     padding: 11px;
   }
@@ -524,7 +523,7 @@ article strong {
 }
 #rights th,
 #rights td {
-  border-bottom: 1px solid #e0e3da;
+  border-bottom: 1px solid var(--line);
   padding: 9px 2px;
 }
 #rights input {
@@ -579,19 +578,19 @@ article strong {
 }
 #resend:disabled {
   opacity: 1;
-  color: #586965;
+  color: var(--muted);
 }
 #pin {
   margin-bottom: 6px;
 }
 #modeHint {
-  color: #52605c;
+  color: var(--muted);
   margin-bottom: 8px;
 }
 #reconnect h2 {
   font-size: 23px;
 }
-body.checking :is(main, #board, #tabs, #rights, header, #notice) {
+body.checking :is(#preferences, main, #board, #tabs, #rights, header, #notice) {
   visibility: hidden;
 }
 @media (max-height: 650px) {
@@ -606,7 +605,7 @@ body.checking :is(main, #board, #tabs, #rights, header, #notice) {
 #accessUntil {
   display: block;
   margin: 4px 0 8px;
-  color: #52605c;
+  color: var(--muted);
 }
 
 #logout {
@@ -652,7 +651,7 @@ body.checking #alerts {
 #dismissAlerts {
   font-size: 24px;
   border: 0;
-  background: #f2f4ee;
+  background: var(--soft);
 }
 .alertTools {
   display: flex;
@@ -692,7 +691,7 @@ body.checking #alerts {
 .alertRow small {
   font-weight: 450;
   margin-top: 3px;
-  color: #51645e;
+  color: var(--muted);
 }
 .alertRow em {
   display: inline-block;
@@ -704,8 +703,8 @@ body.checking #alerts {
   padding: 4px 9px;
 }
 .alertRow.unread {
-  background: #e8f4ec;
-  border-color: #cfe4d7;
+  background: var(--soft);
+  border-color: var(--line);
 }
 .alertRow:not(.unread) strong {
   font-weight: 500;

@@ -307,5 +307,13 @@ export function setupBell(auth, plans, calendar) {
   $('board').addEventListener('newsread', refresh);
   document.addEventListener('visibilitychange', refresh);
   setInterval(refresh, 60000);
-  return { clear, refresh };
+  return {
+    clear,
+    refresh,
+    preferences() {
+      countRequest++;
+      dialog.showModal();
+      run(prefs)();
+    },
+  };
 }

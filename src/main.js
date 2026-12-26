@@ -1,3 +1,4 @@
+import { setupShell } from './shell.js';
 import { setupBell } from './bell.js';
 import { setupPermissions } from './permissions.js';
 import { $ } from './ui.js';
@@ -6,6 +7,7 @@ import { createCalendar } from './calendar.js';
 import { createPlans } from './plans.js';
 const auth = createSession({
   clear() {
+    shell.clear();
     bell.clear();
     clearPermissions();
     plans.clear();
@@ -21,6 +23,7 @@ const auth = createSession({
     plans.showPlans(on);
     calendar.draw();
     queueMicrotask(bell.refresh);
+    shell.load();
   },
 });
 const plans = createPlans(auth);
@@ -44,4 +47,5 @@ $('refresh').onclick = () => {
 };
 const clearPermissions = setupPermissions(auth, () => save());
 const bell = setupBell(auth, plans, calendar);
+const shell = setupShell(auth, bell);
 auth.start();
