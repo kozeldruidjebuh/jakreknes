@@ -976,3 +976,286 @@ body.checking #activities {
 :is(.series-editor, .change-editor) label:focus-within {
   outline-offset: 3px;
 }
+/* Calendar periods */
+#periodMode:not([hidden]),
+#jumpMonths:not([hidden]) {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--line) 55%, var(--bg));
+  margin: 14px 0;
+}
+#periodMode button,
+#jumpMonths button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 5px;
+  font-weight: 750;
+  font-size: 14px;
+}
+#periodMode [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--paper);
+  box-shadow: 0 2px 6px #21193812;
+}
+#jumpMonths:not([hidden]),
+#backToGrid {
+  display: none;
+}
+.quarter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.mini-month {
+  min-width: 0;
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.mini-month h3 {
+  margin: 0 0 9px;
+  font-size: 17px;
+}
+.mini-month .days {
+  margin: 0;
+  border-radius: 13px;
+}
+.mini-month .days > span {
+  padding: 10px 0;
+  font-size: 10px;
+}
+.mini-month .days button,
+.mini-month .days > div {
+  padding: 4px 0;
+  align-items: center;
+  min-height: 51px;
+  gap: 2px;
+}
+.days .num,
+.days .chips,
+.days .chip span {
+  padding-bottom: 0;
+}
+.days .chip b {
+  color: inherit;
+  margin-right: 3px;
+}
+.days .chip span {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.alternative {
+  background: light-dark(#e1f1ff, #1d415b);
+  color: light-dark(#155587, #a0dcff);
+}
+.proposed {
+  background: light-dark(#fff0d6, #493319);
+  color: light-dark(#884400, #ffd38b);
+}
+.cancelled {
+  background: light-dark(#ffe8ed, #542632);
+  color: light-dark(#a22943, #ffb5c3);
+}
+.calendar-key {
+  display: flex;
+  gap: 6px 13px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--muted);
+}
+.calendar-key span {
+  background: none;
+}
+.proposal-link {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.proposal-link strong {
+  color: light-dark(#884400, #ffd38b);
+}
+#detail .option-slot {
+  border-left: 3px solid light-dark(#417eaf, #a0dcff);
+  padding-left: 12px;
+  margin: 14px 0;
+}
+#detail {
+  scroll-margin-top: 10px;
+}
+#detail:focus {
+  outline: none;
+}
+.mini-month .days .num {
+  font-size: 13px;
+  width: 24px;
+  height: 24px;
+}
+.mini-month .chips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.mini-month .days .chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: none;
+  width: auto;
+  height: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: 1;
+  font-size: 12px;
+}
+.mini-month .chip b {
+  margin: 0;
+}
+.mini-month .chip span {
+  display: none;
+}
+@media (min-width: 1001px) and (max-width: 1250px) {
+  main.quarter-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quarter-view #detail {
+    margin-top: 0;
+  }
+  .quarter-view #detail:before {
+    display: none;
+  }
+}
+@media (max-width: 1250px) {
+  .quarter-view #backToGrid {
+    display: block;
+    margin: 10px 0;
+  }
+}
+@media (max-width: 890px) {
+  .quarter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  #jumpMonths:not([hidden]) {
+    display: flex;
+    background: none;
+    margin: 0;
+    padding: 0;
+  }
+  #jumpMonths button {
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--accent);
+    font-size: 13px;
+  }
+  .mini-month .days button,
+  .mini-month .days > div {
+    min-height: clamp(45px, 13vw, 60px);
+  }
+  .mini-month h3 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .calendar-key {
+    gap: 4px 10px;
+    font-size: 11px;
+  }
+  #periodMode:not([hidden]) {
+    margin: 10px 0;
+  }
+  .days .chips {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .days .chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: none;
+    width: auto;
+    height: 12px;
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: 12px;
+    line-height: 1;
+  }
+  .days .chip b {
+    margin: 0;
+  }
+  .days .chip span {
+    display: none;
+  }
+  .quarter-view #month {
+    font-size: clamp(15px, 4.4vw, 18px);
+  }
+  .quarter-view .calendar-key {
+    margin-bottom: 6px;
+  }
+}
+.day-index {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 12px 0 18px;
+}
+.day-index button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 9px;
+  min-height: 40px;
+}
+.day-index button:hover:enabled {
+  color: var(--ink);
+}
+.day-index button span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day-index time {
+  font-variant-numeric: tabular-nums;
+}
+#detail [data-slot]:focus-visible {
+  outline-offset: 3px;
+  border-radius: 9px;
+}
+@media (max-width: 890px) {
+  .quarter-view #grid {
+    order: 1;
+  }
+  .quarter-view #grid + .calendar-key {
+    order: 0;
+  }
+  .quarter-view #grid {
+    margin-top: 8px;
+  }
+  .quarter-view > section:has(#grid) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quarter-view .calendar-key {
+    margin-top: 10px;
+  }
+}
