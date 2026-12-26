@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ekfykrlqjkomhdfqydlq.supabase.co; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="./src/app.css">
 <header><div class="logo">Jak řekneš<span>.</span></div><button id="logout">Přihlásit se</button></header>
-<div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="permissions" hidden>Oprávnění</button><button id="refresh">↻ Obnovit</button></div><p id="notice" role="status"></p>
+<div hidden id="tabs"><button id="showCal">Kalendář</button><button id="showPlans">Naše plány<span id="newsCount"></span></button><button id="permissions" hidden>Oprávnění</button><button id="refresh">↻ Obnovit</button><small id="accessUntil" hidden></small></div><p id="notice" role="status"></p>
 <p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="board"></div><main>
 <section>
 <nav><h1 id="month"></h1><div><button id="prev" aria-label="Předchozí měsíc">←</button> <button id="next" aria-label="Další měsíc">→</button></div></nav>
@@ -30,8 +30,20 @@
 <p id="hint">Přihlášení do kalendáře</p>
 <input id="person" aria-label="Jméno" placeholder="Tvoje jméno" required autofocus autocomplete="given-name">
 <input id="pin" hidden type="text" inputmode="numeric" placeholder="Kód" aria-label="Kód" maxlength="8" pattern="[0-9]{8}" autocomplete="one-time-code">
+<div id="codeInfo" hidden>
+<small id="validity"></small>
+<button type="button" id="resend">Poslat nový kód</button>
+<label id="deviceChoice" hidden><input type="checkbox" id="remember">Zapamatovat na 30 dní</label>
+<small id="modeHint"></small>
+</div>
 <small id="error" role="alert"></small>
 <button id="submit" class="primary">Poslat kód →</button><button type="button" id="back" hidden>Zpět ke jménu</button>
 </form></dialog>
+<dialog id="reconnect" aria-labelledby="netTitle">
+<h2 id="netTitle">Ověřuji přihlášení</h2>
+<p id="netStatus" role="status"></p>
+<button id="retry" class="primary">Zkusit znovu</button>
+<button id="leave">Odhlásit se</button>
+</dialog>
 <script type="module" src="./src/main.js"></script>
 </html>

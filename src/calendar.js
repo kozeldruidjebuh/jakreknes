@@ -456,6 +456,7 @@ export function createCalendar(auth, planView) {
   }
   async function save(q = {}) {
     if (busy || auth.busy || !auth.current) return;
+    const session = auth.current;
     busy = true;
     document.querySelectorAll('header,main,#tabs,#board').forEach((el) => (el.inert = true));
     const msg = $('notice');
@@ -472,6 +473,7 @@ export function createCalendar(auth, planView) {
         saved = true;
       }
       await calendar();
+      if (session !== auth.current) return;
       draw();
       msg.textContent = ['book', 'choose'].includes(q.action)
         ? 'Rezervace je potvrzená.'
@@ -479,6 +481,7 @@ export function createCalendar(auth, planView) {
           ? 'Uloženo.'
           : '';
     } catch (err) {
+      if (session !== auth.current) return;
       if (err.status === 401) return logout('Přihlas se prosím znovu.');
       if (err.reason) {
         msg.textContent = '';
