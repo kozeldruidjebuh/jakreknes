@@ -1246,36 +1246,91 @@ body.checking #activities {
     margin-bottom: 6px;
   }
 }
-.day-index {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-  margin: 12px 0 18px;
+@media (min-width: 1280px) {
+  main:has(.time-grid) {
+    grid-template-columns: minmax(0, 1fr) minmax(435px, 40%);
+  }
 }
-.day-index button {
+#timeline > small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.time-grid {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  text-align: left;
-  gap: 9px;
-  width: 100%;
-  border: 0;
-  border-radius: 9px;
+  gap: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline-start: 3.6rem;
+  padding: 4px;
+  margin: 0 -4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.time-grid time {
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  z-index: 1;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 750;
-  padding: 9px;
-  min-height: 40px;
 }
-.day-index button:hover:enabled {
+.time-grid button {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 9px 7px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
 }
-.day-index button span:first-of-type {
+.time-grid button span {
+  font-weight: 800;
+}
+.time-grid button small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  color: inherit;
 }
-.day-index time {
-  font-variant-numeric: tabular-nums;
+.time-grid button[data-state=confirmed] {
+  background: var(--mint);
+  border-inline-start-color: var(--green);
+}
+.time-grid button[data-state=available] {
+  background: var(--paper);
+  border-inline-start-color: var(--green);
+}
+.time-grid button:is([data-state=cancelled], [data-state=suspended]) {
+  background: var(--bg);
+  border-style: dashed;
+  border-inline-start-color: var(--muted);
+}
+.time-grid button[data-state=cancelled] strong {
+  text-decoration: line-through;
+}
+.time-grid button:hover:enabled {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+#detail [data-slot] {
+  scroll-margin-top: 24px;
+}
+.return-time {
+  margin-bottom: 10px;
 }
 #detail [data-slot]:focus-visible {
   outline-offset: 3px;

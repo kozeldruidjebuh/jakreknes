@@ -6,7 +6,6 @@ import {
   badges,
   localRange,
   coversDate,
-  dayIndex,
   renderMonth,
 } from '../src/calendar-period.js';
 import { dateKey } from '../src/time.js';
@@ -59,7 +58,6 @@ test('Jen skutečný průnik nabídek vytváří alternativy', () => {
     offer('d', '13:00', '15:00'),
   ];
   assert.deepEqual(alternativesFor(list, key), new Set(['a', 'b', 'c']));
-  assert.doesNotMatch(dayIndex(list, [], alternativesFor(list, key)), /<test>/);
 });
 test('Všechny stavy mohou být na jediném dni, přesun se nezapočítá dvakrát', () => {
   const list = [

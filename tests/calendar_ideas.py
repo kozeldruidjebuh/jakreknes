@@ -37,6 +37,8 @@ def scenario(browser, width, cancel=False):
             return r.fulfill(path=ROOT/(path or 'index.html'))
         name = path.split('/')[-1]
         data = r.request.post_data_json
+        if name in ('jr_offer_merges','jr_alternatives','jr_series_collisions'):
+            return r.fulfill(json=[])
         if name == 'jr_browser_v2':
             assert not data['p_include_private']
             rows = tables[data['p_scope']]
