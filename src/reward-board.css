@@ -1,0 +1,160 @@
+body.checking .rw-dialog {
+  visibility: hidden;
+}
+#taskBoard > section.rw-panel {
+  max-width: none;
+  margin-bottom: 12px;
+}
+#taskBoard .rw-panel h3 {
+  margin: 0;
+}
+.rw-panel p {
+  margin: 8px 0 0;
+}
+.rw-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rw-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+.rw-list:not(:empty) {
+  margin: 12px 0 6px;
+}
+.rw-card {
+  display: grid;
+  grid-template-columns: 36px 1fr 10px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: var(--weekend);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.rw-card strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rw-icon {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  background: #ffefd1;
+  color: #925000;
+  border-radius: 12px;
+}
+.rw-used,
+.rw-ok {
+  background: var(--mint);
+  color: var(--green);
+}
+.rw-dialog {
+  width: min(510px, 94%);
+  max-height: 90dvh;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: clamp(16px, 4vw, 25px);
+}
+.rw-dialog * {
+  min-width: 0;
+}
+.rw-dialog .rw-line {
+  flex-wrap: nowrap;
+  margin-bottom: 14px;
+}
+.rw-dialog h2 {
+  flex: 1;
+  font-size: 20px;
+  margin: 0;
+}
+.rw-dialog h3 {
+  margin: 14px 0;
+}
+.rw-dialog button {
+  min-height: 44px;
+}
+.rw-dialog [data-rw='close'] {
+  font-size: 23px;
+  line-height: 1;
+  padding: 6px 12px;
+}
+.rw-dialog label {
+  display: grid;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 6px;
+  margin: 13px 0;
+  background: none;
+  font-weight: 700;
+  outline: none;
+}
+.rw-dialog :is(input, textarea, select) {
+  position: static;
+  opacity: 1;
+  display: block;
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  font-weight: 500;
+  min-height: 44px;
+  resize: vertical;
+  border: 1px solid var(--border);
+}
+.rw-dialog fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.rw-dialog small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.rw-dialog button:not([data-rw='close']) {
+  margin-top: 12px;
+  width: 100%;
+}
+.rw-dialog :is(.rw-box, .rw-ok) {
+  padding: 14px;
+  border-radius: 14px;
+  margin: 12px 0;
+}
+.rw-box {
+  background: var(--soft);
+}
+.rw-dialog .rw-alert {
+  color: var(--warning);
+}
+.rw-dialog summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.rw-dialog dd {
+  margin: 0 0 10px;
+}
+.rw-dialog dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+#taskBoard .tb-tabs {
+  grid-template-columns: 0.72fr 1.24fr 1fr 1fr;
+}
+#taskBoard .tb-tabs + .rw-panel {
+  margin-top: 16px;
+}
+@media (max-width: 370px) {
+  #taskBoard .tb-tabs button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+}
