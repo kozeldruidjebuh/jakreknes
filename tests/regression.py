@@ -80,7 +80,8 @@ def scenario(browser, role, width, modern=False):
     page.click("#submit")
     expect(loc("#logout")).to_contain_text(role.title())
     expect(loc("#detail article")).to_have_count(2)
-    assert loc("#detail").inner_text().count("Výstava") == 1
+    assert loc("#detail article").filter(has_text="Výstava").count() == 1
+    expect(loc("#timeline button").filter(has_text="Výstava")).to_have_count(1)
     expect(loc("#accessUntil")).to_contain_text("Dočasné přihlášení do")
     assert page.evaluate("!localStorage.getItem('jr.device.v1')")
     assert page.evaluate("getComputedStyle(document.querySelector('#grid')).display") == "grid"

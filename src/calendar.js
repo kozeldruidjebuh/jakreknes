@@ -1,12 +1,6 @@
+import { collisionRows, dayEntries, renderTimeline } from './day-timeline.js';
 import { collisionFlow } from './collisions.js';
-import {
-  dayIndex,
-  period,
-  localRange,
-  coversDate,
-  alternativesFor,
-  renderMonth,
-} from './calendar-period.js';
+import { period, localRange, coversDate, alternativesFor, renderMonth } from './calendar-period.js';
 import { seriesBar, seriesMember, bindSeries } from './series.js';
 import { changePanel, bindChanges } from './booking-changes.js';
 import {
@@ -42,6 +36,7 @@ export function createCalendar(auth, planView) {
   let quarter = false,
     enabled = false,
     previews = [],
+    proposalsUnavailable = false,
     historyRows = [],
     series = null,
     slots = [],
@@ -403,9 +398,12 @@ export function createCalendar(auth, planView) {
           : ' termínů') +
       ' · Praha</p>';
     if (quarter) h += '<button id="backToGrid">↑ Zpět na čtvrtletí</button>';
-    h += dayIndex(list, cancelled, alternativesToday);
+    h += '<div id="timeline"></div>';
+    if (proposalsUnavailable)
+      h += '<p role="status">Návrhy sloučení a náhrad se nepodařilo načíst. Obnov kalendář.</p>';
+    if (list.length || cancelled.length) h += '<h3>Podrobnosti termínů</h3>';
     for (const p of pending) {
-      if (p.kind === 'change' && list.some((t) => t.id === p.id)) continue;
+      if (p.link || (p.kind === 'change' && list.some((t) => t.id === p.id))) continue;
       h +=
         '<div class="proposal-link"><strong>△ ' +
         (p.kind === 'series' ? 'Návrh série' : 'Navržený čas') +
@@ -481,17 +479,41 @@ export function createCalendar(auth, planView) {
         (planView.data && extrasReady ? '<h3>Návrh z plánů · volitelné</h3>' + pickPlan() : '') +
         '<button class="primary">Přidat termín</button></form>';
     box.innerHTML = h + '<div id="booking"></div><p role="alert" id="warning"></p>';
-    for (const btn of box.querySelectorAll('[data-jump-slot]'))
-      btn.onclick = () => {
-        const el = [...box.querySelectorAll('[data-slot]')].find(
-          (t) => t.dataset.slot === btn.dataset.jumpSlot,
-        );
-        if (el) {
-          el.tabIndex = -1;
-          el.focus({ preventScroll: true });
-          el.scrollIntoView({ block: 'start' });
-        }
+    const entries = dayEntries(list, cancelled, pending, alternativesToday);
+    if (entries.length)
+      box.querySelector('.summary').textContent = 'Na ose · ' + entries.length + ' · Praha';
+    renderTimeline($('timeline'), selected, entries, (entry, trigger) => {
+      if (entry.link) return flow.open(entry.link.name, entry.link.id);
+      if (entry.type === 'series') {
+        box.querySelector('[data-series="review-' + entry.id + '"]')?.click();
+        return;
+      }
+      const target = [...box.querySelectorAll('[data-slot]')].find(
+        (t) => t.dataset.slot === entry.id,
+      );
+      if (!target) {
+        box.querySelector('[data-preview="' + entry.id + '"]')?.click();
+        return;
+      }
+      if (entry.type === 'cancelled') {
+        const history = target.querySelector('details');
+        if (history) history.open = true;
+      }
+      box.querySelector('.return-time')?.remove();
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'return-time';
+      back.textContent = '↑ Zpět na osu';
+      back.onclick = () => {
+        back.remove();
+        trigger.focus({ preventScroll: true });
+        trigger.scrollIntoView({ block: 'center', inline: 'nearest' });
       };
+      target.prepend(back);
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    });
     if ($('backToGrid'))
       $('backToGrid').onclick = () => {
         const el = $('grid').querySelector('[aria-pressed=true]');
@@ -500,12 +522,29 @@ export function createCalendar(auth, planView) {
       };
     for (const btn of box.querySelectorAll('[data-preview]'))
       btn.onclick = async () => {
-        const p = pending.find((t) => t.id === btn.dataset.preview);
+        const p = pending.find((t) => !t.link && t.id === btn.dataset.preview);
         if (p.kind === 'series') box.querySelector('[data-series="review-' + p.id + '"]')?.click();
         else {
+          const origin = selected;
+          const session = auth.current;
           selected = wall(p.original).slice(0, 10);
           await save();
-          box.querySelector('[data-slot="' + p.id + '"]')?.scrollIntoView({ block: 'start' });
+          if (session !== auth.current) return;
+          const target = box.querySelector('[data-slot="' + p.id + '"]');
+          if (!target) return;
+          const back = document.createElement('button');
+          back.type = 'button';
+          back.className = 'return-time';
+          back.textContent = '↑ Zpět na den návrhu';
+          back.onclick = async () => {
+            selected = origin;
+            await save();
+            if (session === auth.current)
+              box.querySelector('[data-state=change][data-entry="' + p.id + '"]')?.focus();
+          };
+          target.prepend(back);
+          back.focus();
+          target.scrollIntoView({ block: 'start' });
         }
       };
     box.onclick = null;
@@ -801,7 +840,18 @@ export function createCalendar(auth, planView) {
           rpc('slot_ideas', span).catch(() => null),
           rpc('plans', { action: 'read', data: {} }).catch(() => null),
         ]);
+    let collisions = [];
     if (plans?.browser && snapshot.alternatives && snapshot.catalog) {
+      try {
+        const pending = await Promise.all(
+          ['offer_merges', 'alternatives', 'series_collisions'].map((name) => rpc(name, {})),
+        );
+        collisions = collisionRows(...pending);
+      } catch (error) {
+        if (error.status === 401) throw error;
+        collisions = null;
+      }
+      if (session !== auth.current) return;
       await Promise.all(
         (snapshot.bookings || [])
           .filter((c) => c.proposal)
@@ -826,6 +876,20 @@ export function createCalendar(auth, planView) {
       ...p,
       ...localRange(p.starts_at, p.ends_at),
     }));
+    proposalsUnavailable = collisions === null;
+    for (const c of records) {
+      if (!c.proposal || previews.some((p) => p.kind === 'change' && p.id === c.id)) continue;
+      const { start, end } = c.proposal;
+      previews.push({
+        kind: 'change',
+        id: c.id,
+        original: c.body.start,
+        starts_at: start,
+        ends_at: end,
+        ...localRange(start, end),
+      });
+    }
+    previews.push(...(collisions || []));
     const data = snapshot.slots;
     extrasReady = Array.isArray(extras);
     planView.update(plans);
@@ -921,6 +985,7 @@ export function createCalendar(auth, planView) {
       records = [];
       historyRows = [];
       previews = [];
+      proposalsUnavailable = false;
       series = null;
       draw();
       $('detail').textContent = 'Obnov kalendář pro zobrazení termínů.';
@@ -978,6 +1043,7 @@ export function createCalendar(auth, planView) {
       records = [];
       historyRows = [];
       previews = [];
+      proposalsUnavailable = false;
       series = null;
       reset();
       draw();
