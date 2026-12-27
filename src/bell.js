@@ -37,6 +37,14 @@ const labels = {
   'occurrence.report': 'Potvrzení průběhu termínu',
   'occurrence.verified': 'Průběh potvrzen oběma',
   'occurrence.missed': 'Termín se nekonal',
+  'series_collision.pending': 'Změna výskytů série · čeká na rozhodnutí',
+  'series_collision.declined': 'Změna výskytů série · odmítnuta',
+  'series_collision.accepted': 'Změna výskytů série · přijata',
+  'series_collision.withdrawn': 'Změna výskytů série · stažena',
+  'alternative.pending': 'Alternativa · čeká na rozhodnutí',
+  'alternative.declined': 'Alternativa · odmítnuta',
+  'alternative.accepted': 'Alternativa · přijata',
+  'alternative.withdrawn': 'Alternativa · stažena',
   'booking.omitted': 'Některé nápady byly vynechány',
   'series.propose': 'Návrh pravidelné série',
   'series.accepted': 'Série přijata',
@@ -243,6 +251,8 @@ export function setupBell(auth, plans, calendar, tasks, getGoals) {
       plan: 'Otevřít plán',
       series:
         row.kind === 'series.propose' && row.reaction === 'pending' ? 'Zkontrolovat sérii' : null,
+      alternative: 'Zobrazit alternativu',
+      series_collision: 'Zobrazit změny série',
       booking: 'Zobrazit rezervaci',
       occurrence: 'Zkontrolovat průběh',
       rights: 'Otevřít oprávnění',
@@ -272,6 +282,11 @@ export function setupBell(auth, plans, calendar, tasks, getGoals) {
       if (!tasks.canOpen()) return;
       dialog.close();
       await tasks.open(row.object_id, true);
+      return;
+    }
+    if (group === 'alternative' || group === 'series_collision') {
+      dialog.close();
+      calendar.openCollision(group, row.object_id);
       return;
     }
     if (group === 'series') {
