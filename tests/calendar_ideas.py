@@ -19,7 +19,7 @@ def scenario(browser, width, cancel=False):
     fields = [dict(key=k, type='url', label=v) for k,v in [('csfd','ČSFD'),('link','Odkaz')]]
     templates = [dict(kind='film', name='Film', version=1, fields=fields, private=False),
                  dict(kind='custom', name='Výlet', version=3, fields=[], private=False)]
-    old = dict(id=uid(6), rev=2, list_id=uid(4), list_name='Kino', group_name='Kultura',
+    old = dict(id=uid(6), rev=2, content_rev=3, list_id=uid(4), list_name='Kino', group_name='Kultura',
                group_id=uid(3), state='open', title='První film', private=False,
                profile=dict(kind='film', version=1, values={}, usage='once'),
                daniel='yes', gabriela='pending')
@@ -41,10 +41,16 @@ def scenario(browser, width, cancel=False):
             assert not data['p_include_private']
             rows = tables[data['p_scope']]
             return r.fulfill(json=dict(rows=rows, count=len(rows)))
+        if cancel and name == 'jr_collision_preview':
+            windows = data['p_windows']
+            source = dict(**windows[0], kind='offer', id=uid(44), author='gabriela',
+                          state='open', hits=[1], body=dict(activities=['Film']),
+                          ideas=[dict(id=uid(45),version=4,title='Třetí film')])
+            return r.fulfill(json=dict(windows=windows,sources=[source],pending=[]))
         if name in ('jr_idea','jr_catalog_ideas_slot','jr_catalog_slot','jr_accept_slot'):
             writes.append((name,data))
             return r.fulfill(json=dict(id=uid(7),rev=1,content_rev=1))
-        replies = {'calendar-login':dict(access_token='fake',expires_in=3600),
+        replies = {'jr_collision_preview':dict(sources=[], pending=[]),'calendar-login':dict(access_token='fake',expires_in=3600),
                    'jr_my_role':role, 'jr_theme':'light','jr_calendar_v3':snapshot,
                    'jr_notifications':dict(unread=0)}
         if name not in replies:
@@ -89,6 +95,22 @@ def scenario(browser, width, cancel=False):
     assert created['values']==dict(csfd='https://csfd.cz/film',link='https://example.org/info')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     if cancel:
+        page.click('#add .primary')
+        dialog = loc('.collision')
+        dialog.get_by_text('Sloučit nabídky',exact=True).click()
+        dialog.locator('input[type=checkbox]').first.check()
+        dialog.get_by_text('Čas nové nabídky').click()
+        dialog.get_by_label('Kino').check()
+        dialog.get_by_label('Druhý film · verze 1').check()
+        dialog.get_by_label('Třetí film · verze 4').check()
+        dialog.locator('select').select_option('Braník')
+        dialog.get_by_text('Zkontrolovat návrh').click()
+        result = dialog.locator('article').filter(has_text='Navrženo')
+        expect(result).to_contain_text('Druhý film')
+        expect(result).to_contain_text('Třetí film')
+        expect(result).not_to_contain_text('První film')
+        dialog.get_by_text('Zavřít').click()
+        assert len(writes)==1
         loc('[data-offer-ideas] button').last.click()
         expect(loc('[data-offer-ideas] p')).to_have_count(1)
         page.click('#showPlans')

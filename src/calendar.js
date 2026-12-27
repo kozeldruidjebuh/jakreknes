@@ -1,3 +1,4 @@
+import { collisionFlow } from './collisions.js';
 import {
   dayIndex,
   period,
@@ -24,6 +25,20 @@ import { $, title, safe } from './ui.js';
 import { pad, now, dateKey, day, fmt, tomorrow, wall, utc } from './time.js';
 export function createCalendar(auth, planView) {
   const { logout, rpc } = auth;
+  const modernOffers = () => planView.modern && settings && alternatives;
+  const flow = collisionFlow(
+    auth,
+    () => settings.items,
+    save,
+    () => {
+      if (!$('add')) {
+        $('notice').textContent = 'Pro nový čas vyber budoucí den s právem nabízet.';
+        return;
+      }
+      $('add').scrollIntoView();
+      $('add')?.querySelector('[name=Od]')?.focus();
+    },
+  );
   let quarter = false,
     enabled = false,
     previews = [],
@@ -187,6 +202,7 @@ export function createCalendar(auth, planView) {
       return warn('Vyber čas v nabízeném intervalu.');
     if (
       !s &&
+      !modernOffers() &&
       slots.some(
         (t) =>
           (!alternatives || t.booked) &&
@@ -240,10 +256,12 @@ export function createCalendar(auth, planView) {
   }
   function pickPlan(existing) {
     if (planView.modern && settings && alternatives && !existing)
-      return '<div data-offer-ideas aria-live="polite"></div>' +
+      return (
+        '<div data-offer-ideas aria-live="polite"></div>' +
         '<button type="button" data-pick>Vybrat nápad</button>' +
         '<button type="button" data-create>Vytvořit nový nápad</button>' +
-        '<small data-saved role="status"></small>';
+        '<small data-saved role="status"></small>'
+      );
     if (planView.modern)
       return '<button type="button" data-pick>Vybrat nápad</button><button type="button" hidden data-reset>Odebrat výběr</button>';
     existing ??= [];
@@ -447,6 +465,7 @@ export function createCalendar(auth, planView) {
         changePanel(s.record, rights.offer) +
         '</article>';
     }
+    if (modernOffers()) h += '<button id="reviewCollisions">Návrhy sloučení a alternativy</button>';
     h += seriesBar(series, rights.offer && selected >= dateKey(now()));
     if (rights.offer && selected >= dateKey(now()))
       h +=
@@ -490,6 +509,9 @@ export function createCalendar(auth, planView) {
         }
       };
     box.onclick = null;
+    if ($('reviewCollisions')) $('reviewCollisions').onclick = () => flow.list(records);
+    for (const b of box.querySelectorAll('[data-merge-slot]'))
+      b.onclick = () => flow.open('booking_merge', b.dataset.mergeSlot);
     const seriesSession = auth.current;
     bindSeries(box, {
       rpc,
@@ -568,13 +590,19 @@ export function createCalendar(auth, planView) {
           line.append(row.title + ' ', remove);
           area.append(line);
         }
-        b.onclick = () => planView.browser.pick(addIdea, chosen.map((i) => i.id));
-        f.querySelector('[data-create]').onclick = () => planView.browser.createForOffer((row) => {
-          if (!f.isConnected) return;
-          addIdea(row);
-          f.querySelector('[data-saved]').textContent = 'Uloženo v Nápadech i při zrušení nabídky.';
-          b.focus();
-        });
+        b.onclick = () =>
+          planView.browser.pick(
+            addIdea,
+            chosen.map((i) => i.id),
+          );
+        f.querySelector('[data-create]').onclick = () =>
+          planView.browser.createForOffer((row) => {
+            if (!f.isConnected) return;
+            addIdea(row);
+            f.querySelector('[data-saved]').textContent =
+              'Uloženo v Nápadech i při zrušení nabídky.';
+            b.focus();
+          });
         continue;
       }
       const existing = list.find((s) => s.id === f.dataset.link)?.extras || [];
@@ -616,9 +644,11 @@ export function createCalendar(auth, planView) {
         const picked = choice(e.target);
         const ideas = Array.isArray(picked) ? picked : [];
         const idea = Array.isArray(picked) ? picked[0] : picked;
-        if (range)
+        if (!range) return;
+        const ordinary = () =>
           save({
-            action: ideas.length > 1 ? 'catalog_ideas' : settings ? 'catalog' : idea ? 'offer' : 'add',
+            action:
+              ideas.length > 1 ? 'catalog_ideas' : settings ? 'catalog' : idea ? 'offer' : 'add',
             ...range,
             choices: {
               ...(settings
@@ -626,9 +656,13 @@ export function createCalendar(auth, planView) {
                 : { p_allowed_activities: offered }),
               ...(ideas.length > 1
                 ? { p_ideas: ideas.map(({ id, rev }) => ({ id, rev })) }
-                : idea ? { p_idea: idea.id, p_rev: idea.rev } : {}),
+                : idea
+                  ? { p_idea: idea.id, p_rev: idea.rev }
+                  : {}),
             },
           });
+        if (modernOffers()) flow.begin(range, offered, ideas, ordinary);
+        else ordinary();
       };
     }
     box.querySelectorAll('[data-id]').forEach(
@@ -767,6 +801,16 @@ export function createCalendar(auth, planView) {
           rpc('slot_ideas', span).catch(() => null),
           rpc('plans', { action: 'read', data: {} }).catch(() => null),
         ]);
+    if (plans?.browser && snapshot.alternatives && snapshot.catalog) {
+      await Promise.all(
+        (snapshot.bookings || [])
+          .filter((c) => c.proposal)
+          .map(async (c) => {
+            const changes = await rpc('booking_merges', { p_slot: c.id });
+            c.merge = changes.some((x) => x.state === 'pending');
+          }),
+      );
+    }
     if (!auth.current || session !== auth.current) return;
     rights = capabilities(auth.role, snapshot.rights);
     alternatives = snapshot.alternatives === true;
@@ -903,6 +947,7 @@ export function createCalendar(auth, planView) {
       settings = value;
       if (box) box.innerHTML = offerChoices(changed ? selected : settings.defaults);
     },
+    openCollision: flow.open,
     async openSeries(id) {
       await save();
       const button = $('detail').querySelector('[data-series="review-' + id + '"]');
@@ -922,6 +967,7 @@ export function createCalendar(auth, planView) {
       return selected;
     },
     clear() {
+      flow.close();
       quarter = false;
       enabled = false;
       settings = null;

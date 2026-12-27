@@ -34,7 +34,7 @@ dialog.workflow {
   background: var(--accent);
   color: var(--on);
 }
-.workflow .wf-fields > [role=alert],
+.workflow .wf-fields > [role='alert'],
 .workflow .wf-review {
   grid-column: 1 / -1;
 }
@@ -48,13 +48,13 @@ dialog.workflow {
   display: grid;
   gap: 8px;
 }
-.workflow [role=alert] {
+.workflow [role='alert'] {
   color: var(--warning);
 }
-.workflow [role=status] {
+.workflow [role='status'] {
   color: var(--green);
 }
-.workflow :is([role=alert], [role=status]):empty {
+.workflow :is([role='alert'], [role='status']):empty {
   margin: 0;
 }
 @media (max-width: 760px) {
@@ -74,4 +74,36 @@ dialog.workflow {
   .workflow :is(input, select, textarea) {
     font-size: 16px;
   }
+}
+
+.workflow.collision {
+  overflow-wrap: anywhere;
+}
+.collision article,
+.collision fieldset {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.collision label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  min-height: 36px;
+}
+.collision :is(input, select, button) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.collision input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.collision [role='alert'] {
+  font-weight: bold;
+  color: var(--accent);
 }

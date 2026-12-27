@@ -45,11 +45,14 @@ export function changePanel(c, canOffer) {
     if (c.proposal)
       html =
         `<div class="change-preview"><h3>Návrh změny</h3><b>Stále platí</b>${summary(c.body)}<b>Navrženo</b>${summary(c.proposal)}<p>Nový čas zatím není blokovaný. Při přijetí přestanou platit celé kolidující nabídky.</p>` +
-        (c.mine
-          ? button('withdraw', 'Stáhnout návrh')
-          : button('accept', 'Přijmout změnu', 'primary') + button('decline', 'Odmítnout změnu')) +
+        (c.merge
+          ? `<button type="button" data-merge-slot="${safe(c.id)}">Zkontrolovat sloučení</button>`
+          : c.mine
+            ? button('withdraw', 'Stáhnout návrh')
+            : button('accept', 'Přijmout změnu', 'primary') +
+              button('decline', 'Odmítnout změnu')) +
         '</div>';
-    if (!c.proposal || c.mine)
+    if (!c.proposal || (c.mine && !c.merge))
       html += button('edit', c.proposal ? 'Upravit návrh' : 'Navrhnout změnu');
     html +=
       '<details><summary>Zrušit rezervaci</summary><p>Čas se uvolní ihned. Druhý dostane oznámení.</p>' +

@@ -200,7 +200,10 @@ export function createBrowser(auth, legacy) {
                 if (onCreated) {
                   if (!created?.id || !Number.isSafeInteger(created.rev) || created.rev < 1)
                     return { unknown: true };
-                  return { confirmed: true, value: { ...ref(created), title: draft.title.trim() } };
+                  return {
+                    confirmed: true,
+                    value: { ...ref(created), content_rev: created.content_rev, title: draft.title.trim() },
+                  };
                 }
               }
               return { confirmed: true, value: true };
