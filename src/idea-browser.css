@@ -420,3 +420,47 @@ body.checking dialog.ib {
   gap: 12px;
   padding: 8px 12px;
 }
+
+.ib-browser .ib-private {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.ib .ib-private input[type='checkbox'] {
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.ib-lists,
+.ib-scope,
+.ib-text > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ib .ib-lists select,
+.ib-side > label select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.ib-share:not(:empty) {
+  margin-bottom: 12px;
+}
+.ib .ib-text small b {
+  color: var(--accent);
+}
+.workflow .ib-editor {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.workflow .ib-editor fieldset {
+  margin: 0;
+}
+body.checking dialog.workflow {
+  visibility: hidden;
+}

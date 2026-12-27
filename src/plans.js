@@ -20,7 +20,18 @@ export function createPlans(auth) {
       card.scrollIntoView({ block: 'center' });
     }
   });
+  $('board').addEventListener('leaveplans', browser.reset);
+  window.addEventListener('pagehide', () => {
+    if (modern && !classic && !$('board').hidden) browser.reset();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && modern && !classic && !$('board').hidden) showPlans(true);
+  });
   function showPlans(on, render = true) {
+    if (on && render && modern) {
+      classic = false;
+      browser.reset();
+    }
     showPage(on ? 'showPlans' : 'showCal');
     if (on && render) renderPlans();
   }

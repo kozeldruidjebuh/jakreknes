@@ -66,7 +66,7 @@ function control(f, i, value) {
       );
   }
 }
-export function editor(form, defs, list, row, original, submit) {
+export function editor(form, defs, list, row, original, submit, panels) {
   const draft = row ? ideaDraft(row, original) : { values: {}, usage: 'once' };
   const types = defs.filter((d) => list.private || !d.private);
   if (original && !types.some((d) => defKey(d) === defKey(original))) types.unshift(original);
@@ -87,6 +87,15 @@ export function editor(form, defs, list, row, original, submit) {
       ? `<label>Soukromá poznámka · nikdy se nesdílí<textarea name="memo" rows="2" maxlength="2000">${safe(draft.memo)}</textarea></label>`
       : '<small>Po změně obsahu bude druhý znovu posuzovat svůj zájem.</small>') +
     saveButton(row ? 'Uložit změny' : 'Uložit nápad');
+  if (panels) {
+    const [basic, details, usage] = panels;
+    basic.before(form);
+    basic.append(form.querySelector('p'), form.elements.kind.closest('label'), form.elements.title.closest('label'));
+    details.append(form.querySelector('[data-fields]'));
+    form.querySelector('[type=submit]').remove();
+    usage.append(...form.children);
+    form.append(...panels);
+  }
   const kind = form.elements.kind,
     fields = form.querySelector('[data-fields]');
   let def, changed;
@@ -97,6 +106,7 @@ export function editor(form, defs, list, row, original, submit) {
       (changed
         ? `<details open><summary>Původní verze zůstane v historii</summary>${readIdea(row, original, false)}</details>`
         : '') +
+      (panels && !def.fields.length ? '<small>Tento typ nemá další pole.</small>' : '') +
       def.fields
         .map((f, i) =>
           control(
