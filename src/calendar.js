@@ -513,10 +513,29 @@ export function createCalendar(auth, planView) {
     for (const button of box.querySelectorAll('[data-export]'))
       button.onclick = () => {
         const slot = list.find((item) => item.id === button.dataset.export);
-        const file = calendarFile({ ...slot.exportData, title: slot.plan, place: slot.place });
+        const removed = cancelled.find((c) => c.id === button.dataset.export);
+        if (!slot && !removed) return;
+        const file = calendarFile(
+          removed
+            ? {
+                object: removed.id,
+                rev: removed.rev,
+                created: new Date().toISOString(),
+                start: removed.body.start,
+                end: removed.body.end,
+                title:
+                  'Zrušeno · ' +
+                  removed.body.activities
+                    .map((v) => (v === 'Jiné' ? removed.body.custom : v))
+                    .join(', '),
+                place: removed.body.place === 'Jiné' ? removed.body.where : removed.body.place,
+                cancelled: true,
+              }
+            : { ...slot.exportData, title: slot.plan, place: slot.place },
+        );
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
-        link.download = 'termin.ics';
+        link.download = removed ? 'zruseno.ics' : 'termin.ics';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       };

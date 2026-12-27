@@ -24,6 +24,7 @@ export function changePanel(c, canOffer) {
     const request = c.restore === 'requested';
     html =
       `<h3>Zrušeno · čas už neblokuje</h3>${summary(c.body)}` +
+      `<button type="button" data-export="${safe(c.id)}">Stáhnout zrušení (.ics)</button><small>Ruční import nemusí původní termín odstranit.</small>` +
       (attention ? button('ack', 'Beru zrušení na vědomí', 'primary') : '') +
       (request
         ? `<p>${c.owner ? 'Můžeš obnovit svou původní nabídku.' : 'Obnovení čeká na autora nabídky.'} Aktivity k obnovení · ${safe(c.allowed.map((v) => (v === 'Jiné' ? c.other : v)).join(', '))}</p>` +

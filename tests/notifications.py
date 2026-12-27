@@ -17,6 +17,9 @@ def scenario(browser, width, role):
     prefs = dict(discreet=False,categories=["proposals","bookings","rights"],revision=0)
     booking = dict(SLOT,id=rows[1]["object_id"], booked=True, activities=["Film"],location="Doma",
                    starts_at="2030-02-11T09:00:00Z",ends_at="2030-02-11T11:00:00Z")
+    removed = dict(id="00000000-0000-0000-0000-000000000099",rev=3,state="cancelled",
+                   mine=False,ack=False,restore="none",allowed=["Film"],
+                   body=dict(start=booking["starts_at"],end=booking["ends_at"],activities=["Film"],place="Park",ideas=[]))
     def route(r):
         path = urlsplit(r.request.url).path[1:]
         if r.request.url.startswith(SITE):
@@ -28,7 +31,7 @@ def scenario(browser, width, role):
         if name=="calendar-login":
             out = dict(access_token="fake",expires_in=900) if "code" in data else {}
         elif name=="jr_my_role": out = role
-        elif name=="jr_calendar_v3": out=dict(rights=rights,slots=[booking])
+        elif name=="jr_calendar_v3": out=dict(rights=rights,slots=[booking],bookings=[removed])
         elif name=="jr_slot_ideas": out=[]
         elif name=="jr_plans":
             assert data["action"]=="read"
@@ -97,8 +100,12 @@ def scenario(browser, width, role):
     expect(p.locator("#detail article")).to_be_focused()
     expect(p.locator("#month")).to_contain_text("Únor")
     with p.expect_download() as download:
-        p.click("[data-export]")
+        p.click("article [data-export]")
     assert rows[1]["object_id"]+"@jakreknes.cz" in download.value.path().read_text()
+    with p.expect_download() as download:
+        p.click(".cancel-history [data-export]")
+    cancel = download.value.path().read_text()
+    assert removed["id"]+"@jakreknes.cz" in cancel and "STATUS:CANCELLED" in cancel and "SEQUENCE:3" in cancel
     p.click("#bell")
     p.locator(".alertRow").nth(2).click()
     p.click("text=Otevřít oprávnění")
