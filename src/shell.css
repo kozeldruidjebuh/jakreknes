@@ -1355,3 +1355,56 @@ body.checking #activities {
     margin-top: 10px;
   }
 }
+
+#intervalSelection {
+  margin-block: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.range-head, .range-ticks, .range-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.range-head select {
+  max-width: 100%;
+  min-width: 0;
+  width: auto;
+  min-height: 44px;
+  font-size: 16px;
+}
+.range-ticks, #intervalSelection p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-block: 10px 5px;
+  font-variant-numeric: tabular-nums;
+}
+.range-track {
+  position: relative;
+  height: 54px;
+  border-radius: 9px;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  background: linear-gradient(to right, var(--border) 1px, transparent 1px) var(--soft);
+  outline: 1px solid var(--border);
+}
+.range-track div {
+  position: absolute;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.range-actions button {
+  min-height: 44px;
+  font-size: 14px;
+}
+#add {
+  scroll-margin-top: 20px;
+}
