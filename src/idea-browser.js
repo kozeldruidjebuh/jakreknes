@@ -156,7 +156,7 @@ export function createBrowser(auth, legacy) {
   }
   const latest = () =>
     defs.filter((d) => !defs.some((o) => o.kind === d.kind && o.version > d.version));
-  async function edit(list, row) {
+  async function edit(list, row, onCreated) {
     const d = row ? await definition(row) : null;
     close();
     const epoch = sequence;
@@ -195,7 +195,14 @@ export function createBrowser(auth, legacy) {
             try {
               const { draft, changeTemplate } = input;
               if (row) await api.edit(row, draft, { changeTemplate });
-              else await api.create(list, draft);
+              else {
+                const created = await api.create(list, draft);
+                if (onCreated) {
+                  if (!created?.id || !Number.isSafeInteger(created.rev) || created.rev < 1)
+                    return { unknown: true };
+                  return { confirmed: true, value: { ...ref(created), title: draft.title.trim() } };
+                }
+              }
               return { confirmed: true, value: true };
             } catch (error) {
               if (error?.status >= 400 && error.status < 500 && error.status !== 408)
@@ -207,7 +214,9 @@ export function createBrowser(auth, legacy) {
       },
     };
     const saved = await createWorkflows(auth, { idea }, reset).start('idea');
-    if (saved && sequence === epoch && board?.isConnected) await display('Uloženo.');
+    if (!saved || sequence !== epoch) return;
+    if (onCreated) onCreated(saved);
+    else if (board?.isConnected) await display('Uloženo.');
   }
   function templates() {
     const body = modal('Šablony nápadů');
@@ -586,6 +595,33 @@ export function createBrowser(auth, legacy) {
     });
     return body;
   }
+  function chooseList(choices, names, onCreated) {
+    const form = formDialog('Kam nápad uložit?',
+      (onCreated ? '<p>Vyber společný seznam. Nápad se uloží i při zrušení nabídky.</p>' : '') +
+      select('target', 'Seznam', { '': 'Vyber seznam', ...names }, '') +
+      saveButton('Pokračovat'), ({ target }) => {
+        const list = choices.find((l) => l.id === target);
+        if (list) return edit(list, null, onCreated);
+      });
+    form.querySelector('select').required = true;
+  }
+  async function createForOffer(onCreated) {
+    const body = modal('Nový nápad');
+    body.textContent = 'Načítám společné seznamy…';
+    await run(active, async () => {
+      const [lists, types] = await Promise.all(['lists', 'templates'].map(
+        (scope) => all(scope, null, { private: false })));
+      if (!body.isConnected) return;
+      const shared = lists.filter((l) => l.private === false);
+      defs = types.filter((t) => !t.private);
+      if (!shared.length || !defs.length) {
+        body.textContent = 'Pro vytvoření nápadu potřebuješ společný seznam a dostupnou šablonu.';
+        return;
+      }
+      chooseList(shared, Object.fromEntries(shared.map((l) =>
+        [l.id, l.group_name + ' / ' + l.name])), onCreated);
+    }, false);
+  }
   async function browse(root, { pick, exclude = [], message = '', focus } = {}) {
     const shared = pick ? { private: false } : {};
     const [groups, lists, types] = await Promise.all([
@@ -730,11 +766,7 @@ export function createBrowser(auth, legacy) {
     filtersBox.onchange = () => reload();
     function destination() {
       if (list) return edit(list);
-      const choices = inGroup();
-      const form = formDialog('Kam nápad uložit?',
-        select('target', 'Seznam', { '': 'Vyber seznam', ...listNames(choices) }, '') +
-        saveButton('Pokračovat'), ({ target }) => edit(selected(choices, target)));
-      form.querySelector('select').required = true;
+      chooseList(inGroup(), listNames(inGroup()));
     }
     actions(main, {
       add: destination,
@@ -863,6 +895,7 @@ export function createBrowser(auth, legacy) {
     reset,
     clear: reset,
     pick,
+    createForOffer,
     open,
     async describe(row) {
       return readIdea(row, await definition(row), false);

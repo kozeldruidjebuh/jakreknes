@@ -238,9 +238,15 @@ export function createCalendar(auth, planView) {
       ? selections.get(form)
       : planView.data?.items.find((i) => i.id === form.elements.extra?.value);
   }
-  function pickPlan(existing = []) {
+  function pickPlan(existing) {
+    if (planView.modern && settings && alternatives && !existing)
+      return '<div data-offer-ideas aria-live="polite"></div>' +
+        '<button type="button" data-pick>Vybrat nápad</button>' +
+        '<button type="button" data-create>Vytvořit nový nápad</button>' +
+        '<small data-saved role="status"></small>';
     if (planView.modern)
       return '<button type="button" data-pick>Vybrat nápad</button><button type="button" hidden data-reset>Odebrat výběr</button>';
+    existing ??= [];
     const items =
       planView.data?.items.filter(
         (i) => i.state === 'open' && !existing.some((x) => x.idea_id === i.id),
@@ -542,6 +548,35 @@ export function createCalendar(auth, planView) {
     for (const b of box.querySelectorAll('[data-pick]')) {
       const f = b.form,
         reset = f.querySelector('[data-reset]');
+      const area = f.querySelector('[data-offer-ideas]');
+      if (area) {
+        const chosen = [];
+        selections.set(f, chosen);
+        function addIdea(row) {
+          if (!f.isConnected || row.private || chosen.some((i) => i.id === row.id)) return;
+          chosen.push(row);
+          const line = document.createElement('p');
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Odebrat z nabídky';
+          remove.setAttribute('aria-label', 'Odebrat z nabídky · ' + row.title);
+          remove.onclick = () => {
+            chosen.splice(chosen.indexOf(row), 1);
+            line.remove();
+            b.focus();
+          };
+          line.append(row.title + ' ', remove);
+          area.append(line);
+        }
+        b.onclick = () => planView.browser.pick(addIdea, chosen.map((i) => i.id));
+        f.querySelector('[data-create]').onclick = () => planView.browser.createForOffer((row) => {
+          if (!f.isConnected) return;
+          addIdea(row);
+          f.querySelector('[data-saved]').textContent = 'Uloženo v Nápadech i při zrušení nabídky.';
+          b.focus();
+        });
+        continue;
+      }
       const existing = list.find((s) => s.id === f.dataset.link)?.extras || [];
       b.onclick = () =>
         planView.browser.pick(
@@ -578,16 +613,20 @@ export function createCalendar(auth, planView) {
         const offered = data.getAll('offer');
         if (!offered.length) return warn('Vyber alespoň jednu aktivitu.');
         const range = readInterval(data);
-        const idea = choice(e.target);
+        const picked = choice(e.target);
+        const ideas = Array.isArray(picked) ? picked : [];
+        const idea = Array.isArray(picked) ? picked[0] : picked;
         if (range)
           save({
-            action: settings ? 'catalog' : idea ? 'offer' : 'add',
+            action: ideas.length > 1 ? 'catalog_ideas' : settings ? 'catalog' : idea ? 'offer' : 'add',
             ...range,
             choices: {
               ...(settings
                 ? { p_version: settings.version, p_ids: offered }
                 : { p_allowed_activities: offered }),
-              ...(idea ? { p_idea: idea.id, p_rev: idea.rev } : {}),
+              ...(ideas.length > 1
+                ? { p_ideas: ideas.map(({ id, rev }) => ({ id, rev })) }
+                : idea ? { p_idea: idea.id, p_rev: idea.rev } : {}),
             },
           });
       };
