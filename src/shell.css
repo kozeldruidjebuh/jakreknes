@@ -1276,7 +1276,7 @@ body.checking #activities {
   font-size: 12px;
   font-weight: 750;
 }
-.time-grid button {
+.time-grid button[data-state] {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1407,4 +1407,51 @@ body.checking #activities {
 }
 #add {
   scroll-margin-top: 20px;
+}
+.adjustable {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  gap: 4px;
+}
+.adjustable > button {
+  flex: 1;
+}
+.adjust-help {
+  font-size: 13px;
+  color: var(--muted);
+}
+.adjust-handles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.adjust-handles button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ns-resize;
+  min-height: 44px;
+  padding: 3px;
+  font-size: 13px;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  background: var(--paper);
+  border-radius: 9px;
+}
+.adjust-handles [data-adjust=move] {
+  grid-column: 1/-1;
+}
+.adjust-hint {
+  position: absolute;
+  bottom: 96px;
+  left: 0;
+  right: 0;
+  font-size: 12px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on);
+  pointer-events: none;
 }

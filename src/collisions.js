@@ -1,3 +1,4 @@
+import { adjustTime } from './adjust-interval.js';
 import { wall, utc } from './time.js';
 import { calendarFile } from './ics.js';
 
@@ -109,11 +110,16 @@ function showPlan(parent, plan) {
   }
 }
 
-function editor(parent, button, original, items, ideas) {
+function editor(parent, button, original, items, ideas, fixed) {
   const box = el('fieldset', el('legend', 'Výsledek · pražský čas'));
   parent.append(box);
   const start = input(box, 'Od', 'datetime-local'),
     end = input(box, 'Do', 'datetime-local');
+  if (fixed) {
+    start.value = local(fixed.start);
+    end.value = local(fixed.end);
+    start.readOnly = end.readOnly = true;
+  }
   for (const [label, x] of original)
     button(box, label, () => {
       start.value = local(x.start);
@@ -666,11 +672,29 @@ export function collisionFlow(auth, catalog, refresh, newTime) {
       }
       command(box, 'Přijmout celý návrh', name, 'accept', accept, sources, args);
     }
-    const api = { begin, list, open };
+    const adjust = (...args) =>
+      adjustTime(...args, {
+        screen,
+        button,
+        back,
+        input,
+        select,
+        el,
+        card,
+        context,
+        preview,
+        rpc,
+        command,
+        editor,
+        catalog,
+        refresh: () => current() && refresh(),
+      });
+    const api = { begin, list, open, adjust };
     run(() => task(api));
   }
   return {
     close,
+    adjust: (...args) => launch((api) => api.adjust(...args)),
     begin: (...args) => launch((api, recheck) => api.begin(...args, recheck)),
     list: (records) => launch((api) => api.list(records)),
     open: (name, id) => launch((api) => api.open(name, id)),
