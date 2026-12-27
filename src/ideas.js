@@ -1,7 +1,5 @@
 import { createLibrary } from './library.js';
 
-export const icons = Object.freeze(['star', 'film', 'music', 'map', 'gift', 'coffee']);
-
 export function webLink(value) {
   if (
     typeof value !== 'string' ||

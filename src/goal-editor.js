@@ -1,3 +1,4 @@
+import { iconField, iconLabel } from './icon-picker.js';
 import { safe, title } from './ui.js';
 
 const kinds = {
@@ -6,16 +7,6 @@ const kinds = {
   activity: 'Aktivita',
   idea: 'Společný nápad',
   task: 'Kategorie úkolu',
-};
-const icons = {
-  star: 'Hvězda',
-  film: 'Film',
-  clapper: 'Klapka',
-  map: 'Mapa',
-  coffee: 'Káva',
-  music: 'Hudba',
-  sparkles: 'Jiskry',
-  gift: 'Dárek',
 };
 const gates = { all: 'Všechny předchozí cíle', any: 'Alespoň jeden z nich' };
 const paths = { main: 'Hlavní cesta', side: 'Vedlejší větev' };
@@ -196,7 +187,7 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
       ? `<h3>${safe(body.title)}</h3>`
       : `
  <label>Název cíle<input name="title" maxlength="120" required value="${safe(body?.title)}"></label>
- <div class="ge-row">${select('Ikona', 'icon', body && !Object.hasOwn(icons, body.icon) ? { ...icons, [body.icon]: body.icon } : icons, body?.icon)}
+ <div class="ge-row">${iconField(body?.icon, true)}
  ${add ? select('Větev', 'branch', paths, side ? 'side' : 'main') : ''}</div>
  ${select('Podmínka', 'kind', kinds, rule.kind)}
  <div class="ge-auto"><label>Zdroj<select required name="source"></select></label>
@@ -320,7 +311,7 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
     function summary(n) {
       const { rule: r } = n.body;
       return `<div class="ge-summary"><strong>${safe(n.body.title)}</strong><p>${safe(n.body.description)}</p>
- ${n.side ? paths.side : paths.main} · ${safe(icons[n.body.icon] || n.body.icon)}
+ ${n.side ? paths.side : paths.main} · ${safe(iconLabel(n.body.icon))}
  <p>${kinds[r.kind]}${r.kind === 'manual' ? '' : ` · <span data-source>Načítám…</span> · ${r.count}× · ${r.participant === 'pair' ? 'oba' : safe(title(r.participant))} · ${r.history ? 'včetně historie' : 'od odemknutí'}`}</p>
  ${n.parents.length ? safe(gates[n.gate]) + '<ul>' + n.parents.map((id) => '<li>' + safe(index.get(id)?.body.title) + '</li>').join('') + '</ul>' : 'Bez předchozích cílů'}</div>`;
     }

@@ -1,3 +1,4 @@
+import { setupIconPicker } from './icon-picker.js';
 import { createGoalCanvas } from './goal-canvas.js';
 import { createTaskBoard } from './task-board.js';
 import { setupActivities } from './activities.js';
@@ -8,6 +9,8 @@ import { $ } from './ui.js';
 import { createSession } from './session.js';
 import { createCalendar } from './calendar.js';
 import { createPlans } from './plans.js';
+setupIconPicker();
+
 let restoreTasks = false,
   restoreGoals;
 const auth = createSession({

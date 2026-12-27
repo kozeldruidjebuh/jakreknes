@@ -1,3 +1,4 @@
+import { iconSvg } from './icon-picker.js';
 import { starters, play } from './goal-play.js';
 import { createRewardBoard } from './reward-board.js';
 import { editor, allowedParents } from './goal-editor.js';
@@ -54,14 +55,6 @@ function edge(a, b) {
   return `M${x} ${y} C${horizontal ? cx : x} ${horizontal ? y : cy} ${horizontal ? cx : u} ${horizontal ? v : cy} ${u} ${v}`;
 }
 const paths = {
-  star: 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
-  film: 'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M7 3v18M17 3v18M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4',
-  clapper: 'M3 10h18v10H3zM3 10L2 6l18-4 1 4zM7 5l3 3m3-4 3 3',
-  map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
-  music: 'M9 17V5l12-2v12M9 17a3 3 0 1 1-3-3h3m12 1a3 3 0 1 1-3-3h3',
-  coffee: 'M3 9h14v6q0 5-5 5H8q-5 0-5-5zM17 10h2a3 3 0 0 1 0 6h-2M6 3v2m4-2v2m4-2v2',
-  gift: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C4 8 4 3 7 3c3 0 5 5 5 5s2-5 5-5c3 0 3 5-5 5Z',
-  sparkles: 'M10 3l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4',
   achieved: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 6-6',
   open: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   locked: 'M4 10h16v11H4zM7 10V7a5 5 0 0 1 10 0v3',
@@ -71,7 +64,7 @@ const paths = {
   fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
 };
 const icon = (k) =>
-  `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${Object.hasOwn(paths, k) ? paths[k] : paths.star}"/></svg>`;
+  `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${Object.hasOwn(paths, k) ? paths[k] : paths.open}"/></svg>`;
 const labels = { open: 'Probíhá', achieved: 'Splněno', locked: 'Zamčeno', pending: 'K potvrzení' };
 function combine(tree, progress) {
   const byId = new Map(progress.items.map((p) => [p.id, p]));
@@ -94,7 +87,7 @@ function combine(tree, progress) {
 const meter = (p) =>
   `<progress max="${p.target}" value="${Math.min(p.target, p.amount)}" aria-label="Postup"></progress>`;
 const badge = (n) =>
-  `<span class="gc-icon ${n.p.state === 'achieved' ? 'gc-done' : n.side ? 'gc-side' : ''}">${icon(n.body.icon)}</span>`;
+  `<span class="gc-icon ${n.p.state === 'achieved' ? 'gc-done' : n.side ? 'gc-side' : ''}">${iconSvg(n.body.icon)}</span>`;
 function card(n) {
   return `<button type="button" class="gc-node" data-node="${safe(n.id)}" aria-label="${safe(n.body.title)} · ${labels[n.p.state]} · ${Math.min(n.p.target, n.p.amount)} z ${n.p.target}">
  <span class="gc-line">${badge(n)}${n.side ? '<small>Vedlejší</small>' : ''}${icon(n.p.state)}</span>
@@ -165,7 +158,7 @@ function createGoalCanvas(auth, notify, browser) {
           () => saving || token !== serial,
         );
       if (!items.length) {
-        root.innerHTML = `<section class="gc-empty">${icon('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p><button class="primary" data-ge="create">Vytvořit strom</button></section>`;
+        root.innerHTML = `<section class="gc-empty">${iconSvg('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p><button class="primary" data-ge="create">Vytvořit strom</button></section>`;
         attach(null, []);
         starters(root, auth, open);
         return;

@@ -1,3 +1,4 @@
+import { iconSvg } from './icon-picker.js';
 import { showOccurrence, occurrenceLabel } from './occurrences.js';
 import { safe } from './ui.js';
 import { createIdeas } from './ideas.js';
@@ -9,7 +10,6 @@ import {
   readIdea,
   saveButton,
   select,
-  symbols,
   usages,
 } from './idea-fields.js';
 
@@ -646,7 +646,7 @@ export function createBrowser(auth, legacy) {
               .join('')
           : '');
       main.innerHTML =
-        `<div class="ib-head"><div><small>${visibility(list)}</small><h2>${symbols[list.icon] || ''} ${safe(list.name)}</h2></div>${pick ? '' : button('add', '+ Nový nápad', true)}</div>` +
+        `<div class="ib-head"><div><small>${visibility(list)}</small><h2>${iconSvg(list.icon)} ${safe(list.name)}</h2></div>${pick ? '' : button('add', '+ Nový nápad', true)}</div>` +
         (list.private
           ? button('prepare', list.target ? 'Odtajnit nebo změnit cíl' : 'Připravit odtajnění')
           : '') +
@@ -701,7 +701,7 @@ export function createBrowser(auth, legacy) {
                 r.profile.icon ||
                 { film: 'film', experience: 'map', wish: 'gift' }[r.profile.kind] ||
                 'star';
-              return `<button class="ib-card" data-do="detail" data-index="${i}" ${disabled ? 'disabled' : ''}><span class="ib-icon" aria-hidden="true">${symbols[icon]}</span><span class="ib-text"><small>${safe(type.name)}${r.state && r.state !== 'open' ? ' · ' + states[r.state] : ''}${disabled ? ' · Připojeno' : ''}</small><strong>${safe(r.title)}</strong><span class="ib-row">${stance(r)}</span></span><span aria-hidden="true">›</span></button>`;
+              return `<button class="ib-card" data-do="detail" data-index="${i}" ${disabled ? 'disabled' : ''}><span class="ib-icon" aria-hidden="true">${iconSvg(icon)}</span><span class="ib-text"><small>${safe(type.name)}${r.state && r.state !== 'open' ? ' · ' + states[r.state] : ''}${disabled ? ' · Připojeno' : ''}</small><strong>${safe(r.title)}</strong><span class="ib-row">${stance(r)}</span></span><span aria-hidden="true">›</span></button>`;
             })
             .join('') +
           (more && rows.length > 8 ? button('next', 'Další stránka') : '');
