@@ -1,3 +1,4 @@
+import { editable, handles } from './adjust-interval.js';
 import { bindIntervalSelection } from './interval-selection.js';
 import { collisionRows, dayEntries, renderTimeline } from './day-timeline.js';
 import { collisionFlow } from './collisions.js';
@@ -517,6 +518,30 @@ export function createCalendar(auth, planView) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'start' });
     });
+    if (modernOffers()) {
+      for (const block of box.querySelectorAll('.time-grid button[data-state]')) {
+        const slot = list.find((x) => x.id === block.dataset.entry);
+        if (
+          !['confirmed', 'available', 'alternative'].includes(block.dataset.state) ||
+          !editable(slot, rights)
+        )
+          continue;
+        const parent = block.parentNode;
+        const sibling = block.nextSibling;
+        const wrapper = handles(block, slot, (target, mode) => {
+          if (!busy && block.isConnected && editable(slot, rights))
+            flow.adjust(slot, target, mode, !!series?.members?.[slot.id]);
+        });
+        parent.insertBefore(wrapper, sibling);
+      }
+      if (box.querySelector('.adjustable')) {
+        const help = document.createElement('p');
+        help.className = 'adjust-help';
+        help.textContent =
+          'Táhni za úchyt nahoru nebo dolů po 15 minutách. Klepnutím čas zadáš ručně.';
+        $('timeline').querySelector('h3').after(help);
+      }
+    }
     if ($('backToGrid'))
       $('backToGrid').onclick = () => {
         const el = $('grid').querySelector('[aria-pressed=true]');

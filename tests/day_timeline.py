@@ -41,14 +41,14 @@ def scenario(browser, width):
     p.fill('#pin','12345678')
     p.click('#submit')
     loc=p.locator
-    expect(loc('#timeline button')).to_have_count(10)
+    expect(loc('#timeline button[data-state]')).to_have_count(10)
     expect(loc('#timeline test')).to_have_count(0)
     expect(loc('#timeline')).to_contain_text('<test>')
     p.evaluate('document.fonts.ready')
     for theme in ['light','nature','dark']:
         p.evaluate('t=>document.body.dataset.theme=t',theme)
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        assert loc('#timeline button').evaluate_all("""buttons=>buttons.every((b,i)=>{
+        assert loc('#timeline button[data-state]').evaluate_all("""buttons=>buttons.every((b,i)=>{
           const a=b.getBoundingClientRect();
           return a.width>=96 && a.height>=44 && b.scrollWidth<=b.clientWidth+1 &&
             buttons.slice(i+1).every(other=>{
@@ -73,9 +73,9 @@ def scenario(browser, width):
     p.click('#quarterly')
     expect(loc('#quarterly')).to_have_attribute('aria-pressed','true')
     p.click('[data-day="2030-01-16"]')
-    expect(loc('#timeline button')).to_have_count(1)
-    expect(loc('#timeline button')).to_contain_text('← 00:00–02:00')
-    expect(loc('#timeline button')).to_have_attribute('data-entry',uid(5))
+    expect(loc('#timeline button[data-state]')).to_have_count(1)
+    expect(loc('#timeline button[data-state]')).to_contain_text('← 00:00–02:00')
+    expect(loc('#timeline button[data-state]')).to_have_attribute('data-entry',uid(5))
     if width<=1250:
         p.click('#backToGrid')
     expect(loc('[data-day="2030-01-16"]')).to_be_focused()
