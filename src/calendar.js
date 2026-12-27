@@ -1,3 +1,4 @@
+import { bindIntervalSelection } from './interval-selection.js';
 import { collisionRows, dayEntries, renderTimeline } from './day-timeline.js';
 import { collisionFlow } from './collisions.js';
 import { period, localRange, coversDate, alternativesFor, renderMonth } from './calendar-period.js';
@@ -398,6 +399,8 @@ export function createCalendar(auth, planView) {
           : ' termínů') +
       ' · Praha</p>';
     if (quarter) h += '<button id="backToGrid">↑ Zpět na čtvrtletí</button>';
+    if (rights.offer && selected >= dateKey(now()))
+      h += '<div id="intervalSelection" role="group" aria-label="Výběr nového intervalu"></div>';
     h += '<div id="timeline"></div>';
     if (proposalsUnavailable)
       h += '<p role="status">Návrhy sloučení a náhrad se nepodařilo načíst. Obnov kalendář.</p>';
@@ -669,6 +672,7 @@ export function createCalendar(auth, planView) {
       b.onclick = () => planView.browser.occurrence(b.dataset.occurrence);
     bindLinks(box, list);
     if ($('add')) {
+      bindIntervalSelection($('intervalSelection'), selected, $('add'));
       $('overnight').onclick = () => {
         const form = $('add').elements;
         form.dateDo.value = tomorrow(selected);
