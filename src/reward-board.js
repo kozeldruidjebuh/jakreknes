@@ -1,9 +1,10 @@
+import { iconSvg } from './icon-picker.js';
 import { createRewards } from './rewards.js';
 import { safe } from './ui.js';
 import { utc, wall } from './time.js';
 export { createRewardBoard, sourceProblem, rewardRows, rewardStatus, activityInfo };
 
-const gift = `<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C4 8 4 3 7 3c3 0 5 5 5 5s2-5 5-5c3 0 3 5-5 5Z"/></svg>`;
+const gift = iconSvg('gift');
 const labels = { open: 'Otevřená', surprise: 'Přiznané překvapení', hidden: 'Úplné překvapení' };
 const modes = {
   idea: 'Uskutečnění zdrojového nápadu',

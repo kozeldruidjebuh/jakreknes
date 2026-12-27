@@ -1,15 +1,6 @@
+import { iconField, iconSvg } from './icon-picker.js';
 import { safe } from './ui.js';
 import { ideaDraft, webLink } from './ideas.js';
-export const symbols = { star: '★', film: '▤', music: '♫', map: '⌖', gift: '◇', coffee: '☕' };
-const icons = {
-  '': 'Bez ikony',
-  star: '★ Hvězda',
-  film: '▤ Film',
-  music: '♫ Hudba',
-  map: '⌖ Místo',
-  gift: '◇ Dárek',
-  coffee: '☕ Káva',
-};
 export const usages = { once: 'Jednorázově', repeat: 'Opakovaně', regular: 'Pravidelně' };
 export const button = (key, text, primary = false) =>
   `<button type="button" data-do="${key}" ${primary ? 'class="primary"' : ''}>${safe(text)}</button>`;
@@ -23,7 +14,7 @@ export function options(map, value) {
 }
 export const select = (name, label, choices, value) =>
   `<label>${safe(label)}<select name="${name}">${options(choices, value)}</select></label>`;
-export const iconSelect = (value) => select('icon', 'Ikona', icons, value || '');
+export const iconSelect = (value) => iconField(value);
 export const input = (name, label, value = '', attrs = '') =>
   `<label>${safe(label)}<input name="${name}" value="${safe(value)}" ${attrs}></label>`;
 export const saveButton = (label = 'Uložit') =>
@@ -48,7 +39,7 @@ export function readIdea(row, def, links = true) {
     .filter((f) => draft.values[f.key] != null)
     .map((f) => `<dt>${safe(f.label)}</dt><dd>${showValue(f, draft.values[f.key], links)}</dd>`)
     .join('');
-  return `<div class="ib-copy"><small>${safe(def.name)} · ${usages[draft.usage]}</small><h3>${symbols[draft.icon] || ''} ${safe(row.title)}</h3><dl>${values}${row.private && row.memo ? '<dt>Jen pro mě</dt><dd>' + safe(row.memo) + '</dd>' : ''}</dl></div>`;
+  return `<div class="ib-copy"><small>${safe(def.name)} · ${usages[draft.usage]}</small><h3>${iconSvg(draft.icon)} ${safe(row.title)}</h3><dl>${values}${row.private && row.memo ? '<dt>Jen pro mě</dt><dd>' + safe(row.memo) + '</dd>' : ''}</dl></div>`;
 }
 function control(f, i, value) {
   const key = 'v' + i,

@@ -1,3 +1,4 @@
+import { iconSvg } from './icon-picker.js';
 import { showPage, $, safe, title } from './ui.js';
 import { createRewardBoard } from './reward-board.js';
 import { createTasks } from './tasks.js';
@@ -100,7 +101,7 @@ ${tabs(f.waiting ? 'waiting' : f.state === 'completed' ? 'done' : !f.state ? 'al
  <div class="tb-list">${items
    .map(
      (t) => `<button class="tb-card" data-action="detail" data-id="${safe(t.id)}">
- <span class="tb-icon ${t.state === 'completed' ? 'tb-green' : t.actions.some((a) => ['accept', 'ack', 'approve', 'confirm'].includes(a)) ? 'tb-attention' : ''}" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${t.state === 'completed' ? '<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>' : '<rect x="4" y="5" width="16" height="17" rx="3"/><rect x="9" y="2" width="6" height="5" rx="1" fill="var(--paper)"/><path d="M8 12h8M8 16h6"/>'}</svg></span>
+ <span class="tb-icon ${t.state === 'completed' ? 'tb-green' : t.actions.some((a) => ['accept', 'ack', 'approve', 'confirm'].includes(a)) ? 'tb-attention' : ''}" aria-hidden="true">${iconSvg(t.state === 'completed' ? 'check-circle' : 'clipboard-text')}</span>
  <span><strong>${safe(t.current.description)}</strong><small>${safe(t.current.name)} · ${states[t.state]} · v${t.current.version}</small><small>${safe(taskStatus(t))}</small></span><span aria-hidden="true">›</span></button>`,
    )
    .join('')}</div>
