@@ -1,3 +1,4 @@
+import { clearWorkflows } from './workflows.js';
 import { setupIconPicker } from './icon-picker.js';
 import { createGoalCanvas } from './goal-canvas.js';
 import { createTaskBoard } from './task-board.js';
@@ -15,6 +16,7 @@ let restoreTasks = false,
   restoreGoals;
 const auth = createSession({
   clear() {
+    clearWorkflows();
     clearActivities();
     shell.clear();
     bell.clear();
