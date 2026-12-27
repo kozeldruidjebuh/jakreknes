@@ -1,3 +1,4 @@
+import { createWorkflows } from './workflows.js';
 import { iconSvg } from './icon-picker.js';
 import { showOccurrence, occurrenceLabel } from './occurrences.js';
 import { safe } from './ui.js';
@@ -43,34 +44,40 @@ const lookup = (defs, r) =>
 export function createBrowser(auth, legacy) {
   const api = createIdeas(auth),
     lib = api.library;
-  let board,
+  let includePrivate = false,
+    board,
     sequence = 0,
+    editing,
     active,
     defs = [],
     groupId,
     listId;
-  const page = (scope, { parent = null, id = null, offset = 0, query = '', filters = {} } = {}) =>
-    auth.rpc('browser', {
-      p_scope: scope,
-      p_parent: parent,
-      p_id: id,
-      p_query: query,
-      p_offset: offset,
-      p_filters: filters,
+  async function page(scope, { parent = null, id = null, offset = 0, query = '', filters = {} } = {}) {
+    const epoch = sequence;
+    const session = auth.current;
+    const result = await auth.rpc('browser_v2', {
+      p_scope: scope, p_id: id, p_query: query, p_offset: offset,
+      p_include_private: includePrivate && filters.private !== false,
+      p_filters: parent ? { ...filters, group_id: parent } : filters,
     });
-  async function all(scope, parent, filters) {
+    if (epoch !== sequence || session !== auth.current) throw new Error('View changed');
+    return result;
+  }
+  async function all(scope, parent, filters, id) {
     const rows = [];
     for (;;) {
-      const result = await page(scope, { parent, offset: rows.length, filters });
+      const result = await page(scope, { parent, offset: rows.length, filters, id });
       rows.push(...result.rows);
       if (!result.rows.length || rows.length >= result.count) return rows;
     }
   }
   async function definition(row) {
     const session = auth.current;
-    const d = lookup(defs, row) || (await api.templates(row.profile))[0];
+    const epoch = sequence;
+    const { kind, version } = row.profile;
+    const d = lookup(defs, row) || (await page('templates', { filters: { kind, version } })).rows[0];
     if (
-      session !== auth.current ||
+      epoch !== sequence || session !== auth.current ||
       !session ||
       !d ||
       d.kind !== row.profile.kind ||
@@ -151,11 +158,56 @@ export function createBrowser(auth, legacy) {
     defs.filter((d) => !defs.some((o) => o.kind === d.kind && o.version > d.version));
   async function edit(list, row) {
     const d = row ? await definition(row) : null;
-    let submit;
-    const form = formDialog(row ? 'Upravit nápad' : 'Nový nápad', '', () => submit());
-    submit = editor(form, latest(), list, row, d, (draft, changeTemplate) =>
-      done(row ? api.edit(row, draft, { changeTemplate }) : api.create(list, draft)),
-    );
+    close();
+    const epoch = sequence;
+    editing = new AbortController();
+    const idea = {
+      signal: editing.signal,
+      title: row ? 'Upravit nápad' : 'Nový nápad',
+      steps: ['Typ a název', 'Podrobnosti', 'Použití a ikona'],
+      submitLabel: row ? 'Uložit změny' : 'Uložit nápad',
+      mount({ panels }) {
+        const form = document.createElement('form');
+        form.className = 'ib ib-editor';
+        form.noValidate = true;
+        form.onsubmit = (e) => e.preventDefault();
+        const collect = editor(form, latest(), list, row, d, (draft, changeTemplate) =>
+          ({ draft, changeTemplate }), panels);
+        return {
+          summary() {
+            const lines = [label(list)];
+            for (const el of form.elements) {
+              if (!el.name || !el.value) continue;
+              if (el.name === 'icon') lines.push(el.nextElementSibling.textContent.trim());
+              else lines.push(el.closest('label').firstChild.textContent + ' · ' +
+                (el.selectedOptions?.[0]?.textContent ?? el.value));
+            }
+            return lines.join('\n');
+          },
+          async commit() {
+            let input;
+            try {
+              input = collect();
+            } catch (error) {
+              return { reason: errorText(error) };
+            }
+            if (!input) return;
+            try {
+              const { draft, changeTemplate } = input;
+              if (row) await api.edit(row, draft, { changeTemplate });
+              else await api.create(list, draft);
+              return { confirmed: true, value: true };
+            } catch (error) {
+              if (error?.status >= 400 && error.status < 500 && error.status !== 408)
+                return { reason: errorText(error) };
+              return { unknown: true };
+            }
+          },
+        };
+      },
+    };
+    const saved = await createWorkflows(auth, { idea }, reset).start('idea');
+    if (saved && sequence === epoch && board?.isConnected) await display('Uloženo.');
   }
   function templates() {
     const body = modal('Šablony nápadů');
@@ -509,7 +561,7 @@ export function createBrowser(auth, legacy) {
       move: () => transfer(list, row, false),
       copy: () => transfer(list, row, true),
       legacy: () => {
-        close();
+        reset();
         legacy(row);
       },
       archive: () => {
@@ -517,7 +569,7 @@ export function createBrowser(auth, legacy) {
           return done(auth.rpc('plans', { action: 'archive', data: ref(row) }));
       },
       history: async () => {
-        const rows = await api.history(row);
+        const rows = await all('history', null, { private: row.private }, row.id);
         const types = await Promise.all(rows.map((x) => definition(x.content)));
         modal('Historie obsahu').innerHTML = rows
           .map(
@@ -536,201 +588,169 @@ export function createBrowser(auth, legacy) {
   }
   async function browse(root, { pick, exclude = [], message = '', focus } = {}) {
     const shared = pick ? { private: false } : {};
-    const [groups, types] = await Promise.all([all('groups', null, shared), api.templates()]);
+    const [groups, lists, types] = await Promise.all([
+      all('groups', null, shared), all('lists', null, shared), all('templates', null, shared),
+    ]);
     if (!root.isConnected) return;
     defs = types;
-    const group =
-      groups.find((g) => g.id === (pick ? null : groupId)) ||
-      groups.find((g) => !g.private) ||
-      groups[0];
-    const lists = group ? await all('lists', group.id, { private: group.private }) : [];
-    if (!root.isConnected) return;
-    let list = lists.find((l) => l.id === (pick ? null : listId)) || lists[0];
-    const main = root.querySelector('.ib-main'),
-      side = root.querySelector('.ib-side');
-    let request = 0,
-      nav = 0,
-      timer;
-    const groupField = () => side.querySelector('[name=groups]');
-    const listField = () => side.querySelector('[name=lists]');
-    let selected = group,
-      available = lists;
-    function sidebar() {
-      side.innerHTML =
-        select('groups', 'Skupina', byId(groups), selected?.id) +
-        (available.length
-          ? select('lists', 'Seznam', byId(available), list?.id)
-          : '<p>Skupina zatím nemá seznamy.</p>') +
-        (pick
-          ? ''
-          : '<div class="ib-row">' +
-            button('addList', '+ Seznam') +
-            button('addGroup', '+ Skupina') +
-            '</div><details><summary>Správa a šablony</summary><div class="ib-row">' +
-            button('rename', 'Upravit skupinu') +
-            (list ? button('list', 'Upravit seznam') : '') +
-            button('templates', 'Šablony') +
-            button('legacy', 'Samostatné plánování') +
-            '</div></details>');
-      groupField().onchange = () =>
-        run(
-          side,
-          async () => {
-            const token = ++nav;
-            request++;
-            clearTimeout(timer);
-            main.replaceChildren();
-            selected = groups.find((g) => g.id === groupField().value);
-            side.querySelectorAll('button').forEach((b) => (b.disabled = true));
-            const old = listField();
-            if (old) old.remove();
-            available = [];
-            list = null;
-            const rows = await all('lists', selected.id, { private: selected.private });
-            if (!root.isConnected || nav !== token) return;
-            available = rows;
-            list = rows[0];
-            sidebar();
-            await results();
-          },
-          false,
-        );
-      if (listField())
-        listField().onchange = () =>
-          run(
-            side,
-            async () => {
-              list = available.find((l) => l.id === listField().value);
-              await results();
-            },
-            false,
-          );
+    const main = root.querySelector('.ib-main');
+    const side = root.querySelector('.ib-side');
+    const selected = (rows, id) => rows.find((r) => r.id === id);
+    let group = !pick && selected(groups, groupId);
+    let list = !pick && selected(lists, listId);
+    if (group && list?.group_id !== group.id) list = null;
+    let request = 0, timer, offset = 0, rows = [];
+    const scope = (items, allLabel) => ({ '': allLabel, ...byId(items) });
+    const inGroup = () => lists.filter((l) => !group || group.id === l.group_id);
+    const listNames = (items) => Object.fromEntries(items.map((l) =>
+      [l.id, (group ? '' : l.group_name + ' / ') + label(l)]));
+    side.innerHTML =
+      (!pick ? `<label class="ib-private"><input type="checkbox" autocomplete="off" ${includePrivate ? 'checked' : ''}> Zobrazit moje tajné nápady</label>` : '') +
+      select('groups', 'Skupina', scope(groups, 'Všechny skupiny'), group?.id || '') +
+      '<div class="ib-lists"></div>' +
+      (pick ? '' : '<div class="ib-row">' + button('addList', '+ Seznam') +
+        button('addGroup', '+ Skupina') + '</div><details><summary>Správa a šablony</summary><div class="ib-row">' +
+        button('rename', 'Upravit skupinu') + button('list', 'Upravit seznam') +
+        button('templates', 'Šablony') + button('legacy', 'Samostatné plánování') + '</div></details>');
+    const filters = select('kind', 'Typ nápadu', { '': 'Všechny typy', ...Object.fromEntries(types.map(t => [t.kind, label(t)])) }, '') +
+      (pick ? '' : select('state', 'Stav', { '': 'Všechny stavy', ...states }, '')) +
+      ['daniel', 'gabriela'].map((k) =>
+        select(k, k === 'daniel' ? 'Daniel' : 'Gabriela', { '': 'Všechny postoje', ...votes }, ''),
+      ).join('');
+    main.innerHTML =
+      '<div class="ib-head"><div class="ib-scope"></div>' +
+      (pick ? '' : button('add', '+ Nový nápad', true)) + '</div>' +
+      '<div class="ib-share"></div><div class="ib-tools">' +
+      '<input type="search" autocomplete="off" maxlength="120" placeholder="Hledat v nápadech…" aria-label="Hledat v nápadech">' +
+      '<button type="button" aria-expanded="false" class="ib-toggle">Filtry</button>' +
+      '<div class="ib-filters" hidden>' + filters + '</div></div>' +
+      '<div class="ib-results" aria-live="polite"></div>';
+    const box = main.querySelector('.ib-results');
+    const search = main.querySelector('input');
+    const toggle = main.querySelector('.ib-toggle');
+    const filtersBox = main.querySelector('.ib-filters');
+    toggle.onclick = () => {
+      filtersBox.hidden = !filtersBox.hidden;
+      toggle.setAttribute('aria-expanded', String(!filtersBox.hidden));
+    };
+    function updateScope() {
+      if (!pick) {
+        groupId = group?.id;
+        listId = list?.id;
+        side.querySelector('[data-do=rename]').hidden = !group;
+        side.querySelector('[data-do=list]').hidden = !list;
+        side.querySelector('[data-do=addList]').disabled = !groups.length;
+        main.querySelector('[data-do=add]').disabled = !inGroup().length;
+      }
+      main.querySelector('.ib-scope').innerHTML =
+        `<small>${list ? safe(list.group_name) : group ? visibility(group) : pick ? 'Společné · otevřené' : includePrivate ? 'Společné a moje tajné' : 'Společné nápady'}</small>
+         <h2>${iconSvg(list?.icon)} ${safe(list?.name ?? group?.name ?? 'Vše')}</h2>`;
+      main.querySelector('.ib-share').innerHTML = list?.private
+        ? button('prepare', list.target ? 'Odtajnit nebo změnit cíl' : 'Připravit odtajnění') : '';
+    }
+    function listMenu() {
+      const area = side.querySelector('.ib-lists');
+      area.innerHTML = select('lists', 'Seznam', { '': 'Všechny seznamy', ...listNames(inGroup()) }, list?.id || '');
+      area.querySelector('select').onchange = (e) => {
+        list = selected(inGroup(), e.target.value);
+        updateScope();
+        reload();
+      };
+    }
+    side.querySelector('[name=groups]').onchange = (e) => {
+      group = selected(groups, e.target.value);
+      list = null;
+      listMenu();
+      updateScope();
+      reload();
+    };
+    if (!pick) {
+      side.querySelector('.ib-private input').onchange = (e) => {
+        clearTimeout(timer);
+        reset();
+        includePrivate = e.target.checked;
+        display();
+      };
       actions(side, {
         addGroup: () => groupForm(),
-        addList: () => listForm(groups, selected),
-        rename: () => groupForm(selected),
-        list: () => listForm(groups, selected, list),
+        addList: () => listForm(groups, group || selected(groups, list?.group_id) || groups[0]),
+        rename: () => groupForm(group),
+        list: () => listForm(groups, selected(groups, list.group_id), list),
         templates: () => templates(),
-        legacy: () => legacy(),
+        legacy: () => { reset(); return legacy(); },
       });
     }
-    async function results() {
-      clearTimeout(timer);
-      request++;
-      if (!pick) {
-        groupId = selected?.id;
-        listId = list?.id;
-      }
-      if (!list) {
-        main.innerHTML =
-          '<h2>První seznam</h2><p>' +
-          (pick ? 'Vyber jinou skupinu.' : 'Vytvoř seznam a přidej první nápad.') +
-          '</p>';
-        return;
-      }
-      const typesForList = types.filter((d) => list.private || !d.private);
-      const filters =
-        select('kind', 'Typ', {
-          '': 'Všechny typy',
-          ...Object.fromEntries(typesForList.map((t) => [t.kind, t.name])),
-        }) +
-        (!list.private
-          ? (pick ? '' : select('state', 'Stav', { '': 'Všechny stavy', ...states })) +
-            ['daniel', 'gabriela']
-              .map((k) =>
-                select(k, k === 'daniel' ? 'Daniel' : 'Gabriela', {
-                  '': 'Všechny postoje',
-                  ...votes,
-                }),
-              )
-              .join('')
-          : '');
-      main.innerHTML =
-        `<div class="ib-head"><div><small>${visibility(list)}</small><h2>${iconSvg(list.icon)} ${safe(list.name)}</h2></div>${pick ? '' : button('add', '+ Nový nápad', true)}</div>` +
-        (list.private
-          ? button('prepare', list.target ? 'Odtajnit nebo změnit cíl' : 'Připravit odtajnění')
-          : '') +
-        '<div class="ib-tools"><input type="search" maxlength="120" placeholder="Hledat v seznamu…" aria-label="Hledat v seznamu"><button type="button" aria-expanded="false" class="ib-toggle">Filtry</button><div class="ib-filters" hidden>' +
-        filters +
-        '</div></div><div class="ib-results" aria-live="polite"></div>';
-      const box = main.querySelector('.ib-results'),
-        search = main.querySelector('input');
-      const toggle = main.querySelector('.ib-toggle'),
-        filtersBox = main.querySelector('.ib-filters');
-      toggle.onclick = () => {
-        filtersBox.hidden = !filtersBox.hidden;
-        toggle.setAttribute('aria-expanded', String(!filtersBox.hidden));
-      };
-      let rows = [],
-        offset = 0;
-      async function load(start = 0) {
-        const n = ++request;
-        const params = Object.fromEntries(
-          [...main.querySelectorAll('select')].filter((s) => s.value).map((s) => [s.name, s.value]),
-        );
-        toggle.textContent =
-          'Filtry' + (Object.keys(params).length ? ' · ' + Object.keys(params).length : '');
-        box.textContent = 'Načítám…';
-        const data = await page('items', {
-          parent: list.id,
-          query: search.value.trim(),
-          filters: { ...params, private: list.private, ...(pick ? { state: 'open' } : {}) },
-          offset: start,
-        }).catch((e) => {
-          if (n === request && box.isConnected) {
-            box.textContent = 'Výsledky nejsou dostupné.';
-            throw e;
-          }
-        });
-        if (n !== request || !box.isConnected) return;
-        rows = data.rows;
-        offset = start;
+    async function load(start = 0) {
+      const n = ++request;
+      const params = Object.fromEntries([...filtersBox.querySelectorAll('select')]
+        .filter((s) => s.value).map((s) => [s.name, s.value]));
+      const count = Object.keys(params).length;
+      toggle.textContent = count ? 'Filtry · ' + count : 'Filtry';
+      if (group) params.group_id = group.id;
+      if (list) params.list_id = list.id;
+      if (pick) Object.assign(params, { private: false, state: 'open' });
+      box.textContent = 'Načítám…';
+      try {
+        const data = await page('items', { query: search.value.trim(), filters: params, offset: start });
+        if (n !== request || !root.isConnected) return;
         const missing = new Map();
-        for (const r of rows)
+        for (const r of data.rows)
           if (!lookup(defs, r)) missing.set(r.profile.kind + '@' + r.profile.version, r);
         await Promise.all([...missing.values()].map(definition));
-        if (n !== request || !box.isConnected) return;
+        if (n !== request || !root.isConnected) return;
+        rows = data.rows;
+        offset = start;
         const more = start + rows.length < data.count;
         box.innerHTML =
           `<div class="ib-page"><small>${data.count ? start + 1 + '–' + (start + rows.length) + ' z ' + data.count : 'Žádné výsledky'}</small>${start ? button('prev', 'Zpět') : ''}${more ? button('next', 'Další') : ''}</div>` +
-          rows
-            .map((r, i) => {
-              const disabled = exclude.includes(r.id);
-              const type = lookup(defs, r);
-              const icon =
-                r.profile.icon ||
-                { film: 'film', experience: 'map', wish: 'gift' }[r.profile.kind] ||
-                'star';
-              return `<button class="ib-card" data-do="detail" data-index="${i}" ${disabled ? 'disabled' : ''}><span class="ib-icon" aria-hidden="true">${iconSvg(icon)}</span><span class="ib-text"><small>${safe(type.name)}${r.state && r.state !== 'open' ? ' · ' + states[r.state] : ''}${disabled ? ' · Připojeno' : ''}</small><strong>${safe(r.title)}</strong><span class="ib-row">${stance(r)}</span></span><span aria-hidden="true">›</span></button>`;
-            })
-            .join('') +
-          (more && rows.length > 8 ? button('next', 'Další stránka') : '');
+          rows.map((r, i) => {
+            const type = lookup(defs, r);
+            const icon = r.profile.icon || { film: 'film', experience: 'map', wish: 'gift' }[r.profile.kind] || 'star';
+            const disabled = exclude.includes(r.id);
+            return `<button class="ib-card" data-do="detail" data-index="${i}" ${disabled ? 'disabled' : ''}>
+              <span class="ib-icon">${iconSvg(icon)}</span><span class="ib-text">
+              <small>${r.private ? '<b>Jen pro mě · </b>' : ''}${safe(type.name)}${r.state ? ' · ' + states[r.state] : ''}${disabled ? ' · Připojeno' : ''}</small>
+              <strong>${safe(r.title)}</strong><small>${safe(r.group_name)} / ${safe(r.list_name)}</small>
+              <span class="ib-row">${stance(r)}</span></span><span aria-hidden="true">›</span></button>`;
+          }).join('') + (more && rows.length > 8 ? button('next', 'Další stránka') : '');
         if (start || box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+      } catch (error) {
+        if (n !== request || !root.isConnected) return;
+        box.textContent = 'Výsledky nejsou dostupné.';
+        throw error;
       }
-      search.oninput = () => {
-        clearTimeout(timer);
-        request++;
-        box.replaceChildren();
-        timer = setTimeout(() => run(root, () => load(), false), 220);
-      };
-      main.querySelectorAll('select').forEach(
-        (el) =>
-          (el.onchange = () => {
-            clearTimeout(timer);
-            run(root, () => load(), false);
-          }),
-      );
-      actions(main, {
-        add: () => edit(list),
-        prepare: () => prepare(groups, list),
-        detail: (b) => detail(list, rows[b.dataset.index], pick),
-        next: () => load(offset + 40),
-        prev: () => load(offset - 40),
-      });
-      await load();
     }
-    sidebar();
-    await results();
+    function reload(delay = 0) {
+      clearTimeout(timer);
+      request++;
+      box.replaceChildren();
+      timer = setTimeout(() => run(root, () => load(), false), delay);
+    }
+    search.oninput = () => reload(220);
+    filtersBox.onchange = () => reload();
+    function destination() {
+      if (list) return edit(list);
+      const choices = inGroup();
+      const form = formDialog('Kam nápad uložit?',
+        select('target', 'Seznam', { '': 'Vyber seznam', ...listNames(choices) }, '') +
+        saveButton('Pokračovat'), ({ target }) => edit(selected(choices, target)));
+      form.querySelector('select').required = true;
+    }
+    actions(main, {
+      add: destination,
+      prepare: () => prepare(groups, list),
+      detail: (b) => {
+        const row = rows[b.dataset.index];
+        const source = lists.find((l) => l.id === row.list_id && l.private === row.private);
+        if (!source) throw { reason: 'Seznam se změnil. Obnov přehled.' };
+        return detail(source, row, pick);
+      },
+      next: () => load(offset + 40),
+      prev: () => load(offset - 40),
+    });
+    listMenu();
+    updateScope();
+    await load();
     if (!root.isConnected) return;
     root.querySelector('[role=status]').textContent = message;
     if (focus && list?.id === focus.list_id) return detail(list, focus);
@@ -758,7 +778,8 @@ export function createBrowser(auth, legacy) {
     await run(body, () => browse(body, { pick: onPick, exclude: existing }), false);
   }
   async function open(id, show) {
-    const n = ++sequence;
+    reset();
+    const n = sequence;
     const row = (await page('items', { id })).rows[0];
     if (!row || n !== sequence) return false;
     const list = (await page('lists', { id: row.list_id })).rows[0];
@@ -825,8 +846,11 @@ export function createBrowser(auth, legacy) {
       focus,
     );
   }
-  function clear() {
+  function reset() {
+    includePrivate = false;
     sequence++;
+    editing?.abort();
+    editing = null;
     close();
     board?.remove();
     board = null;
@@ -836,7 +860,8 @@ export function createBrowser(auth, legacy) {
   return {
     display,
     occurrence,
-    clear,
+    reset,
+    clear: reset,
     pick,
     open,
     async describe(row) {

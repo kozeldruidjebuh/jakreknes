@@ -89,6 +89,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
     const spec = definitions.get(kind);
     if (!spec || !store.active()) throw new Error('expired');
     const ui = modal(spec.title, store);
+    spec.signal?.addEventListener('abort', () => ui.close(), { signal: ui.signal });
     const mobile = matchMedia('(max-width: 760px)');
     const issuesBox = element(ui.content, 'div');
     issuesBox.setAttribute('role', 'alert');
@@ -140,7 +141,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
       ui.heading.textContent = spec.title + (mobile.matches ? ' · ' + (step + 1) + '/' + (last + 1) : '');
       back.hidden = !mobile.matches || step === 0;
       next.hidden = !mobile.matches || step === last;
-      send.hidden = !editor.submit || (mobile.matches && step !== last);
+      send.hidden = (!editor.submit && !editor.commit) || (mobile.matches && step !== last);
     }
     function move(delta) {
       if (delta > 0 && !validate(step)) return;
@@ -178,6 +179,19 @@ export function createWorkflows(auth, editors, hideSecrets) {
     async function submit() {
       if (!pending) {
         for (let i = 0; i < last; i++) if (!validate(i)) return;
+        // Existing endpoints without request IDs must never enter the retry path.
+        if (editor.commit) {
+          const outcome = await editor.commit();
+          if (!ui.live()) return;
+          if (outcome?.confirmed) ui.close(outcome.value);
+          else if (outcome?.unknown) {
+            for (const field of panels) field.disabled = true;
+            pending = {};
+            back.hidden = next.hidden = send.hidden = true;
+            ui.alert.textContent = 'Výsledek není známý. Zavři editor a obnov přehled před dalším uložením.';
+          } else ui.alert.textContent = outcome?.reason || 'Změny nebyly uloženy.';
+          return;
+        }
         if (version.rev && dirty) {
           ui.alert.textContent = 'Nejdřív ulož změny konceptu.';
           return;
@@ -214,10 +228,11 @@ export function createWorkflows(auth, editors, hideSecrets) {
     }
     const back = ui.button(ui.actions, 'Zpět', () => move(-1));
     const saveButton = ui.button(ui.actions, 'Uložit koncept', () => save());
+    saveButton.hidden = !!editor.commit;
     const fork = ui.button(ui.actions, 'Uložit jako kopii', () => save(true));
     fork.hidden = true;
     const next = ui.button(ui.actions, 'Další', () => move(1), true);
-    const send = ui.button(ui.actions, 'Odeslat', async () => {
+    const send = ui.button(ui.actions, spec.submitLabel || 'Odeslat', async () => {
       try {
         await submit();
       } catch (error) {

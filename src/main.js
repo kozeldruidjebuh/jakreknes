@@ -75,6 +75,7 @@ $('refresh').onclick = () => {
   bell.refresh();
   if (!$('goalBoard').hidden) return goals.open();
   if (!$('taskBoard').hidden) return tasks.refresh();
+  if (plans.modern && !$('board').hidden) return showPlans(true);
   save();
 };
 const clearPermissions = setupPermissions(auth, () => save());

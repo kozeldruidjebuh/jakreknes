@@ -17,6 +17,7 @@ export function showPage(tab) {
   };
   for (const [id, [name, pane]] of Object.entries(pages)) {
     const active = id === tab;
+    if (id === 'showPlans' && !active && !pane.hidden) pane.dispatchEvent(new Event('leaveplans'));
     pane.hidden = !active;
     $(id).classList.toggle('chosen', active);
     if (active) {
