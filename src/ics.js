@@ -20,7 +20,7 @@ const escape = (value) =>
     .replace(/\r\n?|\n/g, '\\n')
     .replace(/[,;]/g, '\\$&');
 
-export function calendarFile({ object, rev, created, start, end, title, place }) {
+function eventLines({ object, rev, created, start, end, title, place, cancelled }) {
   if (
     !/^[\da-f-]{36}$/i.test(object) ||
     !Number.isSafeInteger(rev) ||
@@ -30,9 +30,6 @@ export function calendarFile({ object, rev, created, start, end, title, place })
   )
     throw new TypeError('Invalid event');
   return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Jak reknes//Calendar//CS',
     'BEGIN:VEVENT',
     'UID:' + object + '@jakreknes.cz',
     'SEQUENCE:' + rev,
@@ -41,7 +38,19 @@ export function calendarFile({ object, rev, created, start, end, title, place })
     'DTEND:' + stamp(end),
     'SUMMARY:' + escape(title),
     'LOCATION:' + escape(place),
+    ...(cancelled === true ? ['STATUS:CANCELLED', 'TRANSP:TRANSPARENT'] : []),
     'END:VEVENT',
+  ];
+}
+export function calendarFile(input) {
+  const events = Array.isArray(input) ? input : [input];
+  if (!events.length || new Set(events.map((e) => e.object)).size !== events.length)
+    throw new TypeError('Invalid event set');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Jak reknes//Calendar//CS',
+    ...events.flatMap(eventLines),
     'END:VCALENDAR',
     '',
   ]
