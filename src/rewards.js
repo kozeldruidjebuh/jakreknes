@@ -8,9 +8,19 @@ function revision(value, min = 1) {
   if (!Number.isSafeInteger(value) || value < min) throw new TypeError('Missing revision');
   return value;
 }
-export function promiseItem({ visibility, idea, title, note = '' }) {
+export function promiseItem({ visibility, stock, idea, title, note = '' }) {
   if (!['open', 'surprise', 'hidden'].includes(visibility))
     throw new TypeError('Invalid visibility');
+  if (stock !== undefined) {
+    if (!stock || typeof stock.include_inactive !== 'boolean' || idea || title !== undefined || note)
+      throw new TypeError('Invalid gift selection');
+    return {
+      visibility,
+      gift: uuid(stock.id),
+      rev: revision(stock.rev),
+      include_inactive: stock.include_inactive,
+    };
+  }
   if (idea) {
     if (idea.private !== false) throw new TypeError('Select a shared item');
     return { visibility, idea: uuid(idea.id), version: revision(idea.content_rev) };
