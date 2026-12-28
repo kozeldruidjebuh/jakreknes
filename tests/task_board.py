@@ -3,17 +3,31 @@ from regression import SITE, ROOT, PLANS, shutil, sync_playwright, expect, urlsp
 from uuid import UUID
 
 
-def scenario(browser):
+def scenario(browser, drafts=None):
     page = browser.new_page(viewport={"width": 320, "height": 700}, service_workers="block")
     page.set_default_timeout(6000)
     errors, writes, reads = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("dialog", lambda dialog: dialog.accept())
+    prompts = []
+    page.on("dialog", lambda dialog: (prompts.append(dialog.message), dialog.dismiss()))
     category = dict(id=str(UUID(int=1)), name="Výlet", rev=1, active=True)
-    version = dict(name="Výlet", version=1, description="Najít cestu", conditions="")
+    version = dict(category=category["id"], name="Výlet", version=1, description="Najít cestu", conditions="")
     task = dict(id=str(UUID(int=2)), rev=1, issuer="alex", assignee="sam", mine=True,
                 state="offered", actions=["cancel"], current=version, versions=[version],
                 history=[dict(action="offer", version=1, actor="alex", at=0)])
+
+    saved = {}
+    def draft(op, data):
+        if drafts:
+            return drafts(op, data)
+        if op == 'list': return dict(items=list(saved.values()))
+        key=data['id']
+        if op == 'save':
+            saved[key]=dict(id=key,kind="task",status="ok",body=data["body"],rev=data["expected"]+1,
+                            submission_id=str(UUID(int=100+data["expected"])),issues=[],updated_at="2026-01-01")
+        if op == 'complete':
+            return dict(id=key,status="completed",rev=saved.pop(key)["rev"])
+        return saved[key]
 
     def route(r):
         path = urlsplit(r.request.url).path[1:]
@@ -28,6 +42,9 @@ def scenario(browser):
             return r.fulfill(json=replies[name])
         if name == "jr_rewards":
             return r.fulfill(json=dict(items=[], more=False))
+        if name == 'jr_drafts':
+            call=r.request.post_data_json
+            return r.fulfill(json=draft(call['p_action'],call['p_data']))
         if name != "jr_tasks":
             errors.append(name)
             return r.abort()
@@ -44,6 +61,10 @@ def scenario(browser):
             if len(writes) == 1:
                 return r.abort()
             return r.fulfill(json=dict(id=task["id"]))
+        if action == 'change':
+            writes.append(data)
+            task['pending']=dict(version,version=3,description=data['p_data']['description'])
+            return r.fulfill(json=dict(id=task['id']))
         if action == "get":
             return r.fulfill(json=task)
         errors.append(action)
@@ -61,11 +82,78 @@ def scenario(browser):
     page.click("[data-action=prev]")
     page.click("[data-action=new]")
     assert reads == [0, 30, 0]
-    page.fill("#taskBoard textarea[name=description]", version["description"])
-    page.click("#taskBoard form .primary")
-    page.click("#taskBoard [data-action=retry]")
+    dialog=page.locator('dialog.workflow[open]')
+    def click(text):
+        dialog.get_by_role('button',name=text,exact=True).click()
+    def capture(name):
+        assert dialog.evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+        dialog.screenshot(path='/tmp/task-'+name+'.png')
+    desc=dialog.locator('[name=description]')
+    cond=dialog.locator('[name=conditions]')
+    desc.fill('   ')
+    click('Další')
+    expect(desc).to_be_visible()
+    desc.fill(version["description"])
+    page.keyboard.press('Escape')
+    assert len(prompts)==1
+    expect(desc).to_have_value(version['description'])
+    expect(dialog.locator('legend:visible')).to_have_text('Zadání')
+    capture('320')
+    click('Další')
+    cond.fill('Přibalit mapu')
+    click('Zpět')
+    expect(desc).to_have_value(version['description'])
+    page.set_viewport_size(dict(width=1366,height=850))
+    expect(cond).to_have_value('Přibalit mapu')
+    capture('desktop')
+    page.set_viewport_size(dict(width=390,height=820))
+    click('Další')
+    click('Další')
+    expect(dialog.locator('.wf-review')).to_contain_text('Přibalit mapu')
+    click('Nabídnout úkol')
+    click('Ověřit odeslání')
     expect(page.locator(".tb-columns")).to_be_visible()
-    assert len(writes) == 2 and writes[0] == writes[1]
+    assert len(writes)==2 and writes[0]==writes[1]
+    task.update(state='accepted',actions=['change','cancel'],pending=dict(version,version=2,description='Původní návrh'))
+    page.click('[data-action=back]')
+    page.locator('.tb-card [data-action=detail], .tb-card[data-action=detail]').first.click()
+    page.click('[data-action=change]')
+    expect(desc).to_have_value('Původní návrh')
+    desc.fill('Najít cyklotrasu')
+    click('Další')
+    cond.fill('Do 15 km')
+    click('Uložit koncept')
+    expect(dialog.locator('[role=status]')).to_contain_text('Koncept uložen')
+    click('Zavřít')
+    assert len(writes)==2 and len(prompts)==1
+    expect(page.locator('.tb-columns')).to_contain_text('Původní návrh')
+    page.click('[data-action=back]')
+    category['rev']=2
+    task['rev']=2
+    page.click('[data-action=drafts]')
+    dialog.locator('.wf-list button').first.click()
+    expect(cond).to_have_value('Do 15 km')
+    click('Zpět')
+    expect(desc).to_have_value('Najít cyklotrasu')
+    expect(dialog.locator('[name=category]')).to_have_value('')
+    dialog.locator('[name=category]').select_option(category['id'])
+    click('Další')
+    expect(desc).to_be_visible()
+    dialog.get_by_role('checkbox').check()
+    click('Další')
+    click('Další')
+    capture('review')
+    click('Nahradit návrh')
+    assert len(writes)==2
+    click('Uložit koncept')
+    expect(dialog.locator('[role=status]')).to_contain_text('Koncept uložen')
+    click('Nahradit návrh')
+    expect(page.locator('.tb-proposal')).to_contain_text('Najít cyklotrasu')
+    expect(page.locator('.tb-columns')).to_contain_text('Platné zadání · v1')
+    payload=writes[2]['p_data']
+    assert writes[2]['p_action']=='change' and payload['version']==1 and payload['rev']==2
+    assert payload['categoryRev']==2 and payload['conditions']=='Do 15 km'
+    assert draft('list',{})['items']==[]
     page.click("#showCal")
     expect(page.locator("#taskBoard")).to_be_empty()
     expect(page.locator("#tabs")).not_to_have_attribute("inert", "")
@@ -73,8 +161,9 @@ def scenario(browser):
     page.close()
 
 
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-    scenario(browser)
-    browser.close()
+if __name__=="__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        scenario(browser)
+        browser.close()
     print("PASS task pagination, retry and cleanup")
