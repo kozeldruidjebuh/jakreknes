@@ -12,11 +12,14 @@ const W = 204,
   H = 144;
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 function project({ x, y }, vertical) {
-  return vertical ? { x: y * 1.14, y: x * 0.74 } : { x, y };
+  return vertical ? { x: y * 1.14, y: x * (vertical === 'up' ? -0.74 : 0.74) } : { x, y };
 }
 function unproject({ x, y }, vertical) {
   const round = (n) => clamp(Math.round(n), -1000000, 1000000);
-  return { x: round(vertical ? y / 0.74 : x), y: round(vertical ? x / 1.14 : y) };
+  return {
+    x: round(vertical ? y / (vertical === 'up' ? -0.74 : 0.74) : x),
+    y: round(vertical ? x / 1.14 : y),
+  };
 }
 function fit(points, width, height) {
   const left = Math.min(...points.map((p) => p.x)),
@@ -175,23 +178,24 @@ function createGoalCanvas(auth, notify, browser) {
       }
       if (!nodes) throw { reason: 'Strom se mezitím změnil. Načti ho znovu.' };
       notify();
-      const map = graph.scheme === 'map' && nodes.length > 0;
+      const rpg = graph.scheme === 'rpg';
+      const themed = (graph.scheme === 'map' || rpg) && nodes.length > 0;
       const unassigned = graph.scheme === null;
       if (unassigned && (nodes.length || graph.pending.length))
         throw { reason: 'Strom se změnil. Před volbou schématu je nutná kontrola.' };
       root.innerHTML = `<div class="gc-bar"><select id="gc-tree" aria-label="Strom úspěchů">${items.map((t) => `<option value="${safe(t.id)}" ${t.id === selected ? 'selected' : ''}>${safe(t.name)} · ${t.owner ? safe(title(t.owner)) : 'Společný'}</option>`).join('')}</select>
  ${nodes.length ? `<div class="gc-mode"><button aria-pressed="true" data-mode="view">Prohlížet</button><button aria-pressed="false" data-mode="move">${graph.editable ? 'Upravit' : 'Navrhovat'}</button></div>` : ''}</div>
- ${map ? mapSummary(nodes) : Object.hasOwn(schemes, graph.scheme) ? `<p class="gc-scheme">${schemes[graph.scheme]} · společné schéma</p>` : ''}
+ ${themed ? mapSummary(nodes, rpg) : Object.hasOwn(schemes, graph.scheme) ? `<p class="gc-scheme">${schemes[graph.scheme]} · společné schéma</p>` : ''}
  <div class="ge-tools"><button data-ge="create">＋ Nový strom</button>
  ${graph.pending.length ? `<button data-ge="proposals">Návrhy (${graph.pending.length})</button>` : ''}
  <button data-ge="add" ${nodes.length || unassigned ? 'hidden' : ''}>${graph.editable ? '＋ Přidat cíl' : '＋ Navrhnout cíl'}</button></div>
  ${notice ? `<p role="status" class="ge-notice">${safe(notice)}</p>` : ''}
  ${
    nodes.length
-     ? `<div class="gc-grid"><div class="gc-stage${map ? ' gm-map' : ''}" tabindex="0" role="group" aria-label="Mapa cílů" aria-describedby="gc-help">
- ${map ? scenery : ''}
+     ? `<div class="gc-grid"><div class="gc-stage${rpg ? ' gm-map gm-rpg' : themed ? ' gm-map' : ''}" tabindex="0" role="group" aria-label="${rpg ? 'RPG strom cílů' : 'Mapa cílů'}" aria-describedby="gc-help">
+ ${themed && !rpg ? scenery : ''}
  <div class="gc-status" role="status"></div>
- <div class="gc-world"><svg class="gc-links" aria-hidden="true" width="1" height="1"><defs><marker id="gc-tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z"/></marker>${map ? arrow : ''}</defs></svg>${nodes.map((n) => (map ? stop(n, labels[n.p.state], icon(n.p.state)) : card(n))).join('')}</div>
+ <div class="gc-world"><svg class="gc-links" aria-hidden="true" width="1" height="1"><defs><marker id="gc-tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z"/></marker>${themed ? arrow : ''}</defs></svg>${nodes.map((n) => (themed ? stop(n, labels[n.p.state], icon(n.p.state), rpg) : card(n))).join('')}</div>
  <div class="gc-controls">${[
    ['minus', 'Oddálit'],
    ['plus', 'Přiblížit'],
@@ -231,7 +235,8 @@ function createGoalCanvas(auth, notify, browser) {
       status = q('.gc-status');
     const index = new Map(nodes.map((n) => [n.id, n]));
     const finder = q('[data-find-goal]');
-    const map = tree.scheme === 'map';
+    const rpg = tree.scheme === 'rpg';
+    const themed = tree.scheme === 'map' || rpg;
     const buttons = new Map([...world.querySelectorAll('button')].map((b) => [b.dataset.node, b]));
     let chosen = index.get(focus) || nodes.find((n) => n.p.state === 'open' && !n.side) || nodes[0],
       moving = false,
@@ -243,7 +248,7 @@ function createGoalCanvas(auth, notify, browser) {
     const points = new Map();
     const edges = nodes.flatMap((n) =>
       n.parents.map((parent) => {
-        if (map) return route(links, n, index.get(parent));
+        if (themed) return route(links, n, index.get(parent), rpg);
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         if (n.side) path.setAttribute('stroke-dasharray', '5 5');
         path.setAttribute('marker-end', 'url(#gc-tip)');
@@ -268,6 +273,8 @@ function createGoalCanvas(auth, notify, browser) {
     preview.setAttribute('stroke-dasharray', '4 4');
     preview.classList.add('ge-preview');
 
+    const portOffset = () =>
+      rpg ? { x: 151, y: 20 } : vertical ? { x: 102, y: 144 } : { x: 204, y: 72 };
     const coords = (n) => project(n.position, vertical);
     function draw() {
       for (const n of nodes) {
@@ -276,23 +283,23 @@ function createGoalCanvas(auth, notify, browser) {
       }
       for (const b of ports) {
         const { x, y } = coords(index.get(b.dataset.port));
-        b.style.transform = `translate(${x + (vertical ? 84 : 186)}px,${y + (vertical ? 126 : 54)}px)`;
+        b.style.transform = `translate(${x + portOffset().x - 18}px,${y + portOffset().y - 18}px)`;
       }
       for (const e of edges) e.draw(coords(index.get(e.parent)), coords(index.get(e.child)));
     }
     function render() {
       world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.scale})`;
-      if (!map) stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
+      if (!themed) stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
       q('output').textContent = Math.round(view.scale * 100) + ' %';
     }
     function reset(initial = false) {
       if (!stage.clientWidth) return;
       cancel();
-      vertical = stage.clientWidth < 610;
+      vertical = rpg ? 'up' : stage.clientWidth < 610;
       draw();
       view = fit(nodes.map(coords), stage.clientWidth, stage.clientHeight);
       minScale = Math.min(0.35, view.scale);
-      if (map && initial && view.scale < 0.42) return center(chosen);
+      if (themed && initial && view.scale < 0.42) return center(chosen);
       render();
     }
     function center(n) {
@@ -371,7 +378,7 @@ function createGoalCanvas(auth, notify, browser) {
         b.setAttribute('aria-pressed', String((b.dataset.mode === 'move') === moving));
       $('gc-help').textContent = moving
         ? tree.editable
-          ? 'Přesuň kartu tažením nebo šipkami. Přetáhni + na další cíl pro změnu vazby nebo na volné místo pro nový cíl.'
+          ? 'Přesuň cíl tažením nebo šipkami. Přetáhni + na další cíl pro změnu vazby nebo na volné místo pro nový cíl.'
           : 'Vyber + u cíle a navrhni pokračování. O přijetí rozhodne vlastník.'
         : 'Táhni plochu, přibližuj dvěma prsty nebo vyber cíl pro podrobnosti. Přerušované čáry vedou k vedlejším cílům.';
     }
@@ -499,7 +506,7 @@ function createGoalCanvas(auth, notify, browser) {
         const { x, y } = coords(drag.port);
         preview.setAttribute(
           'd',
-          `M${x + (vertical ? 102 : 204)} ${y + (vertical ? 144 : 72)} L${(at.x - view.x) / view.scale} ${(at.y - view.y) / view.scale}`,
+          `M${x + portOffset().x} ${y + portOffset().y} L${(at.x - view.x) / view.scale} ${(at.y - view.y) / view.scale}`,
         );
       } else if (drag.node) {
         const origin = project(drag.old, vertical);

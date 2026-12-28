@@ -3,7 +3,7 @@ from regression import SITE, ROOT, shutil, sync_playwright, expect, urlsplit
 from overview import uid
 
 
-def scenario(browser, width, editable=True):
+def scenario(browser, width, editable=True, scheme='map'):
     p=browser.new_page(viewport=dict(width=width,height=890),has_touch=width<760,service_workers='block')
     p.set_default_timeout(5000)
     errors,writes=[],[]
@@ -23,7 +23,7 @@ def scenario(browser, width, editable=True):
                           body=dict(title=name,icon=icon,description='Společná cesta',rule=dict(kind='manual'))))
         items.append(dict(id=uid(i),version=1,state=state,manual=True,amount=int(state=='achieved'),
                           target=1,achieved='2025-01-01',claim=None if state!='pending' else dict(mine=True)))
-    tree=dict(id=uid(20),rev=6,name='Za obzor',scheme='map',editable=editable,
+    tree=dict(id=uid(20),rev=6,name='Za obzor',scheme=scheme,editable=editable,
               owner=None if editable else 'gabriela',nodes=nodes,pending=[])
     def route(r):
         path=urlsplit(r.request.url).path[1:]
@@ -62,10 +62,16 @@ def scenario(browser, width, editable=True):
     expect(loc('.gm-summary')).to_contain_text('Splněno 2 z 5 · Zamčeno 1')
     expect(loc('.gm-map [data-rw], .gm-map .rw-icon')).to_have_count(0)
     expect(loc('.gm-map .gc-node[aria-pressed=true]')).to_contain_text('Piknik')
+    if scheme=='rpg':
+        expect(loc('.gm-rpg')).to_have_count(1)
+        expect(loc('.gm-scenery')).to_have_count(0)
+        expect(loc('.gc-scheme')).to_contain_text('RPG strom')
+        assert loc('.gm-open').bounding_box()['y'] < loc('.gm-achieved').first.bounding_box()['y']
+        assert loc('.gm-route path').evaluate_all("paths=>paths.every(p=>p.getAttribute('d').includes(' L'))")
     for theme in ['light','nature','dark']:
         p.evaluate('t=>document.body.dataset.theme=t',theme)
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        if editable:p.screenshot(path=f'/tmp/map-{width}-{theme}.png')
+        if editable:p.screenshot(path=f'/tmp/{scheme}-{width}-{theme}.png')
     if width<760:
         loc('.gm-locked').tap()
         expect(loc('.gc-detail')).to_contain_text('Pod stan')
@@ -92,6 +98,18 @@ def scenario(browser, width, editable=True):
         assert len(writes)==1 and set(writes[0])=={'node','tree','layout','position','request'}
         assert writes[0]['node']==uid(2) and writes[0]['layout']==2
         assert old!=loc('.gm-route path').first.get_attribute('d')
+        if scheme=='rpg':
+            assert writes[0]['position']==dict(x=260,y=9)
+            if width==1366:
+                box=loc('.gm-open .gm-disc').bounding_box()
+                x,y=box['x']+box['width']/2,box['y']+box['height']/2
+                p.mouse.move(x,y)
+                p.mouse.down()
+                p.mouse.move(x,y-24,steps=6)
+                p.mouse.up()
+                expect(loc('.gc-status')).to_have_text('Poloha uložena.')
+                assert len(writes)==2 and writes[1]['layout']==3
+                assert writes[1]['position']['x']>260 and writes[1]['position']['y']==9
         p.click('[data-links]')
         expect(loc('dialog[open]')).to_be_visible()
     else:
@@ -101,7 +119,7 @@ def scenario(browser, width, editable=True):
         assert not writes
     assert not errors and not p.evaluate('bad'), errors
     p.close()
-    print('PASS',width,editable,flush=True)
+    print('PASS',scheme,width,editable,flush=True)
 
 
 if __name__=='__main__':
@@ -109,4 +127,6 @@ if __name__=='__main__':
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
         for width in [1366,320,390]:scenario(browser,width)
         scenario(browser,390,False)
+        for width in [1366,320,390]:scenario(browser,width,scheme='rpg')
+        scenario(browser,390,False,'rpg')
         browser.close()

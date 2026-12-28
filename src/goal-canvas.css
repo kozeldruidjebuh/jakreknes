@@ -873,3 +873,110 @@ body.checking #goalBoard {
     height: clamp(350px, calc(100dvh - 455px), 640px);
   }
 }
+
+/* RPG skill tree. The sky and borders are independent of node data. */
+.gm-map.gm-rpg {
+  --gr-sky: #211b3c;
+  --gr-haze: #473868;
+  --gr-brass: #f1ce86;
+  --gr-teal: #86efd3;
+  background:
+    radial-gradient(circle at 30% 20%, #faf6ff80 1px, transparent 1.5px) 0 0 / 87px 73px,
+    radial-gradient(circle at 80% 60%, #dfc49280 1px, transparent 1.5px) 0 0 / 127px 103px,
+    repeating-radial-gradient(
+      circle at 50% 95%,
+      transparent 0 88px,
+      #ffdb9914 89px,
+      transparent 90px
+    ),
+    radial-gradient(ellipse at 50% 95%, var(--gr-haze), var(--gr-sky) 86%);
+  box-shadow:
+    inset 0 0 0 5px var(--gr-sky),
+    inset 0 0 0 6px #f4d28a88;
+}
+[data-theme='nature'] .gm-rpg {
+  --gr-sky: #0e2e36;
+  --gr-haze: #285660;
+}
+[data-theme='dark'] .gm-rpg {
+  --gr-sky: #111328;
+  --gr-haze: #33305d;
+}
+.gm-rpg .gm-route {
+  stroke: #b7aecb;
+  stroke-width: 4;
+}
+.gm-rpg .gm-branch {
+  stroke: var(--gr-brass);
+}
+.gm-rpg .gm-passed {
+  stroke: var(--gr-teal);
+}
+.gm-rpg .gm-route path:first-child {
+  stroke: #0e112680;
+  stroke-width: 11;
+}
+.gm-rpg .gm-disc {
+  background: var(--gr-sky);
+  color: var(--gr-brass);
+  box-shadow:
+    0 0 0 2px var(--gr-brass),
+    0 0 0 6px var(--gr-sky),
+    0 0 22px #0007;
+}
+.gm-rpg .gm-disc::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  transform: rotate(45deg);
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  z-index: -1;
+  background: var(--gr-sky);
+}
+.gm-rpg .gm-achieved .gm-disc {
+  color: var(--gr-teal);
+  background: #123d40;
+}
+.gm-rpg .gm-locked .gm-disc {
+  color: #cec8df;
+  background: #35354c;
+}
+.gm-rpg .gm-locked .gm-disc > svg:last-child {
+  width: 36px;
+  height: 36px;
+}
+.gm-rpg .gm-ring {
+  stroke: #ffffff30;
+}
+.gm-rpg .gm-ring circle + circle {
+  stroke: currentColor;
+}
+.gm-rpg .gm-stop:is([aria-pressed='true'], :hover, :focus-visible) .gm-disc {
+  outline: 3px solid #fff4bf;
+  outline-offset: 6px;
+  box-shadow: 0 0 26px 8px #f6cf7877;
+}
+.gm-rpg .gm-label {
+  border-radius: 5px;
+  border: 1px solid var(--gr-brass);
+}
+.gm-rpg .gm-tags {
+  border-radius: 4px;
+  background: #ffe4ad;
+  color: #483014;
+}
+.gm-rpg .gm-stop {
+  isolation: isolate;
+}
+.gm-rpg .ge-port {
+  z-index: 3;
+}
+.gm-rpg .gc-links .ge-preview {
+  stroke: var(--gr-brass);
+}
+@media (max-width: 760px) {
+  .ge-notice + .gc-grid .gm-map {
+    height: clamp(330px, calc(100dvh - 490px), 605px);
+  }
+}
