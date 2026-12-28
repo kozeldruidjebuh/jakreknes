@@ -107,3 +107,67 @@ dialog.workflow {
   font-weight: bold;
   color: var(--accent);
 }
+
+.gift-stock, .gift-editor {
+  overflow-wrap: anywhere;
+}
+.gift-stock .gift-bar, .gift-stock .gift-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+}
+.gift-stock .gift-name {
+  flex-wrap: nowrap;
+  font-size: 17px;
+}
+.gift-name svg {
+  flex: none;
+  color: var(--accent);
+}
+.gift-stock .gift-list {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.gift-list article {
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+}
+.gift-list summary {
+  cursor: pointer;
+  padding-block: 10px;
+}
+.gift-list details p {
+  white-space: pre-wrap;
+}
+.gift-stock input[type=search] {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.gift-stock label, .gift-editor label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  min-height: 44px;
+}
+.gift-editor :is(input:not([type=checkbox]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+}
+.gift-editor input[type=checkbox] {
+  width: 22px;
+  height: 22px;
+}
+.gift-stock :is(button,input,select), .gift-editor :is(button,select) {
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+}

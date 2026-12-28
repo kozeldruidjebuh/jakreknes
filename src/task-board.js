@@ -1,3 +1,4 @@
+import { openGiftStock } from './gift-stock.js';
 import { iconSvg } from './icon-picker.js';
 import { showPage, $, safe, title } from './ui.js';
 import { createRewardBoard } from './reward-board.js';
@@ -231,7 +232,7 @@ function createTaskBoard(auth, onChange, browser) {
     task = id ? { id } : null;
     if (mode === 'earned') {
       paint(
-        `<div class="tb-row"><h2>Moje odměny</h2>${btn('back', '← Úkoly', 'tb-link')}</div>${tabs('earned')}`,
+        `<div class="tb-row"><h2>Moje odměny</h2>${btn('stock', 'Moje zásoba dárků', 'primary')}${btn('back', '← Úkoly', 'tb-link')}</div>${tabs('earned')}`,
       );
       rewards.mount(root, null);
       return;
@@ -352,6 +353,7 @@ function createTaskBoard(auth, onChange, browser) {
     if (!canOpen()) return;
     if (a === 'detail') return load(id, 'detail');
     if (a === 'back') return load();
+    if (a === 'stock') return openGiftStock(auth, browser);
     if (a === 'earned') return load(null, 'earned');
     if (a === 'categories') return load(null, 'categories');
     if (['all', 'waiting', 'done', 'prev', 'next'].includes(a)) {

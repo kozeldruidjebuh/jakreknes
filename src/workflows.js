@@ -20,7 +20,7 @@ const messages = {
   expired: 'Přihlášení vypršelo.',
 };
 
-function modal(title, store) {
+export function workflowModal(title, store) {
   const dialog = element(document.body, 'dialog', '', 'workflow');
   dialog.setAttribute('aria-label', title);
   const head = element(dialog, 'div', '', 'wf-head');
@@ -88,7 +88,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
   async function open(kind, saved, initial) {
     const spec = definitions.get(kind);
     if (!spec || !store.active()) throw new Error('expired');
-    const ui = modal(spec.title, store);
+    const ui = workflowModal(spec.title, store);
     spec.signal?.addEventListener('abort', () => ui.close(), { signal: ui.signal });
     const mobile = matchMedia('(max-width: 760px)');
     const issuesBox = element(ui.content, 'div');
@@ -217,7 +217,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
         if (!ui.live()) return;
         if (response?.confirmed === false) {
           pending = null;
-          ui.alert.textContent = 'Odeslání nebylo potvrzeno. Zkontroluj údaje.';
+          ui.alert.textContent = response.reason || 'Odeslání nebylo potvrzeno. Zkontroluj údaje.';
           return;
         }
         if (response?.confirmed !== true) throw new Error('unknown_result');
@@ -263,16 +263,22 @@ export function createWorkflows(auth, editors, hideSecrets) {
     return ui.result;
   }
 
-  function browse() {
+  function browse(onlyKind) {
     if (!store.active()) throw new Error('expired');
-    const ui = modal('Moje koncepty', store);
+    const ui = workflowModal(onlyKind ? 'Koncepty dárků' : 'Moje koncepty', store);
     ui.content.className = 'wf-list';
     let last;
     const more = ui.button(ui.actions, 'Načíst další', load);
     async function load() {
-      const rows = await store.list(last);
-      if (!ui.live()) return;
-      if (!last && !rows.length) ui.status.textContent = 'Zatím nemáš žádné koncepty.';
+      let rows;
+      do {
+        rows = await store.list(last);
+        if (!ui.live()) return;
+        last = rows.at(-1);
+        more.hidden = rows.length < 30;
+        if (onlyKind) rows = rows.filter(row => row.kind === onlyKind);
+      } while (!more.hidden && !rows.length);
+      if (!ui.content.childElementCount && !rows.length) ui.status.textContent = 'Zatím nemáš žádné koncepty.';
       for (const row of rows) {
         const spec = definitions.get(row.kind);
         const date = new Date(row.updated_at).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' });
@@ -282,11 +288,11 @@ export function createWorkflows(auth, editors, hideSecrets) {
           const saved = await store.get(row.id);
           if (!ui.live()) return;
           if (saved.kind !== row.kind) throw new Error('invalid_draft');
-          ui.close(open(saved.kind, saved));
+          await spec.restore?.(saved.body);
+          if (ui.live()) ui.close(open(saved.kind, saved));
         }).disabled = !spec;
       }
-      last = rows.at(-1);
-      more.hidden = rows.length < 30;
+
     }
     ui.dialog.showModal();
     ui.run(load);

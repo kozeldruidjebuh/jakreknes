@@ -522,8 +522,8 @@ export function createBrowser(auth, legacy) {
         false,
       );
   }
-  async function detail(list, row, pick) {
-    if (pick && (row.private || row.state !== 'open' || row.list_id !== list.id))
+  async function detail(list, row, pick, scheduled = false) {
+    if (pick && (row.private || (row.state !== 'open' && !(scheduled && row.state === 'scheduled')) || row.list_id !== list.id))
       throw { reason: 'Vyber znovu dostupný společný nápad.' };
     const def = await definition(row);
     const body = modal(pick ? 'Vybrat nápad' : 'Detail nápadu');
@@ -625,7 +625,7 @@ export function createBrowser(auth, legacy) {
         [l.id, l.group_name + ' / ' + l.name])), onCreated);
     }, false);
   }
-  async function browse(root, { pick, exclude = [], message = '', focus } = {}) {
+  async function browse(root, { pick, scheduled = false, exclude = [], message = '', focus } = {}) {
     const shared = pick ? { private: false } : {};
     const [groups, lists, types] = await Promise.all([
       all('groups', null, shared), all('lists', null, shared), all('templates', null, shared),
@@ -652,7 +652,7 @@ export function createBrowser(auth, legacy) {
         button('rename', 'Upravit skupinu') + button('list', 'Upravit seznam') +
         button('templates', 'Šablony') + button('legacy', 'Samostatné plánování') + '</div></details>');
     const filters = select('kind', 'Typ nápadu', { '': 'Všechny typy', ...Object.fromEntries(types.map(t => [t.kind, label(t)])) }, '') +
-      (pick ? '' : select('state', 'Stav', { '': 'Všechny stavy', ...states }, '')) +
+      (scheduled ? select('state', 'Stav', { open: 'Otevřené', scheduled: 'Naplánované' }, 'open') : pick ? '' : select('state', 'Stav', { '': 'Všechny stavy', ...states }, '')) +
       ['daniel', 'gabriela'].map((k) =>
         select(k, k === 'daniel' ? 'Daniel' : 'Gabriela', { '': 'Všechny postoje', ...votes }, ''),
       ).join('');
@@ -682,7 +682,7 @@ export function createBrowser(auth, legacy) {
         main.querySelector('[data-do=add]').disabled = !inGroup().length;
       }
       main.querySelector('.ib-scope').innerHTML =
-        `<small>${list ? safe(list.group_name) : group ? visibility(group) : pick ? 'Společné · otevřené' : includePrivate ? 'Společné a moje tajné' : 'Společné nápady'}</small>
+        `<small>${list ? safe(list.group_name) : group ? visibility(group) : pick ? (scheduled ? 'Společné nápady' : 'Společné · otevřené') : includePrivate ? 'Společné a moje tajné' : 'Společné nápady'}</small>
          <h2>${iconSvg(list?.icon)} ${safe(list?.name ?? group?.name ?? 'Vše')}</h2>`;
       main.querySelector('.ib-share').innerHTML = list?.private
         ? button('prepare', list.target ? 'Odtajnit nebo změnit cíl' : 'Připravit odtajnění') : '';
@@ -727,7 +727,7 @@ export function createBrowser(auth, legacy) {
       toggle.textContent = count ? 'Filtry · ' + count : 'Filtry';
       if (group) params.group_id = group.id;
       if (list) params.list_id = list.id;
-      if (pick) Object.assign(params, { private: false, state: 'open' });
+      if (pick) Object.assign(params, { private: false, state: scheduled && params.state === 'scheduled' ? 'scheduled' : 'open' });
       box.textContent = 'Načítám…';
       try {
         const data = await page('items', { query: search.value.trim(), filters: params, offset: start });
@@ -778,7 +778,7 @@ export function createBrowser(auth, legacy) {
         const row = rows[b.dataset.index];
         const source = lists.find((l) => l.id === row.list_id && l.private === row.private);
         if (!source) throw { reason: 'Seznam se změnil. Obnov přehled.' };
-        return detail(source, row, pick);
+        return detail(source, row, pick, scheduled);
       },
       next: () => load(offset + 40),
       prev: () => load(offset - 40),
@@ -807,10 +807,10 @@ export function createBrowser(auth, legacy) {
   }
   // Shared picker for calendar attachments and future rewards. The caller
   // receives the exact revision reviewed and must submit that revision.
-  async function pick(onPick, existing = []) {
+  async function pick(onPick, existing = [], scheduled = false) {
     const body = modal('Vybrat nápad');
     shell(body);
-    await run(body, () => browse(body, { pick: onPick, exclude: existing }), false);
+    await run(body, () => browse(body, { pick: onPick, exclude: existing, scheduled }), false);
   }
   async function open(id, show) {
     reset();
