@@ -111,11 +111,32 @@ def scenario(browser, width, editable=True, scheme='map'):
                 assert len(writes)==2 and writes[1]['layout']==3
                 assert writes[1]['position']['x']>260 and writes[1]['position']['y']==9
         p.click('[data-links]')
-        expect(loc('dialog[open]')).to_be_visible()
+        expect(loc('dialog[open] [name=parent]:checked')).to_have_count(1)
+        expect(loc('dialog[open] [name=parent][value="'+uid(4)+'"]')).to_have_count(0)
+        p.keyboard.press('Escape')
+        p.click('[data-edit-goal]')
+        expect(loc('dialog[open] [name=title]')).to_have_value('Piknik')
+        if width<761:
+            loc('dialog[open]').get_by_role('button',name='Další',exact=True).click()
+        expect(loc('dialog[open] [name=description]')).to_have_value('Společná cesta')
     else:
         expect(loc('[data-links]')).to_have_count(0)
         p.click('[data-follow]')
-        expect(loc('dialog[open]')).to_be_visible()
+        dlg=loc('dialog.workflow[open]')
+        dlg.locator('[name=title]').fill('Kavárna')
+        dlg.locator('[data-icon-picker]').click()
+        p.click('[data-choice=flag]')
+        expect(dlg.locator('[name=title]')).to_have_value('Kavárna')
+        def advance():dlg.get_by_role('button',name='Další',exact=True).click()
+        advance()
+        advance()
+        expect(dlg.locator('[name=description]')).to_be_visible()
+        dlg.locator('[name=description]').fill('Vybrat společně kavárnu.')
+        advance()
+        expect(dlg.locator('[name=parent]:checked')).to_have_count(1)
+        advance()
+        expect(dlg.locator('.wf-review')).to_contain_text('schválení')
+        expect(dlg.locator('.wf-review')).to_contain_text('Piknik')
         assert not writes
     assert not errors and not p.evaluate('bad'), errors
     p.close()

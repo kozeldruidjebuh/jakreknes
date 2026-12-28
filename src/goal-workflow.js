@@ -1,0 +1,542 @@
+import { createWorkflows } from './workflows.js';
+import { safe, title } from './ui.js';
+import { iconField, iconLabel } from './icon-picker.js';
+import {
+  allowedParents,
+  placement,
+  select,
+  options,
+  sources,
+  kinds,
+  gates,
+  paths,
+  schemeChoice,
+} from './goal-editor.js';
+import { starterCommand } from './goal-play.js';
+import { createProgress } from './progress.js';
+
+const periods = {
+  '': 'Vyber období',
+  after: 'Od odemknutí cíle',
+  all: 'Včetně potvrzené historie',
+};
+const sourceTypes = { format: 'format', idea: 'idea', task: 'category', activity: 'activity' };
+const scopes = { shared: 'Společný strom', personal: 'Můj osobní strom' };
+const append = (panel, html) => panel.insertAdjacentHTML('beforeend', html);
+const invalid = () => {
+  throw new Error('invalid_draft');
+};
+
+export function goalDraft(mode, tree, { node, parent, point } = {}) {
+  const b = node?.body,
+    r = b?.rule;
+  const parents = new Set(node?.parents);
+  if (parent) parents.add(parent.id);
+  return {
+    fields: {
+      mode,
+      title: b?.title || '',
+      description: b?.description || '',
+      icon: b?.icon || 'star',
+      branch: node?.side || parent?.side ? 'side' : 'main',
+      gate: node?.gate || 'all',
+      kind: r?.kind || 'manual',
+      count: String(r?.count || 1),
+      participants: r?.participant || tree.owner || 'pair',
+      history: r?.history === undefined ? '' : r.history ? 'all' : 'after',
+      category: r?.source || '',
+    },
+    // Keep the drop point and ordered parent IDs, never their labels or rewards.
+    answers: [tree.id, tree.rev, node?.id || null, point?.x ?? null, point?.y ?? null, ...parents],
+  };
+}
+
+export function goalTarget(body, tree) {
+  const [id, rev, nodeId, x, y, ...parents] = body.answers || [];
+  const op = body.fields.mode;
+  if (
+    !['add', 'links', 'edit'].includes(op) ||
+    id !== tree.id ||
+    !Number.isSafeInteger(rev) ||
+    !(
+      (x === null && y === null) ||
+      [x, y].every((v) => Number.isInteger(v) && Math.abs(v) <= 1000000)
+    )
+  )
+    invalid();
+  const node = tree.nodes.find((n) => n.id === nodeId);
+  if (op === 'add' ? nodeId !== null : !node || !tree.editable) invalid();
+  return { node, parents, stale: rev !== tree.rev, point: x === null ? null : { x, y } };
+}
+
+function configure(spec, op, tree) {
+  const add = op === 'add',
+    direct = add && tree.editable;
+  const names = {
+    create: 'Nový strom',
+    starter: 'Strom ze šablony',
+    add: direct ? 'Přidat cíl' : 'Navrhnout cíl',
+    edit: 'Upravit cíl',
+    links: 'Upravit návaznosti',
+  };
+  spec.title = names[op];
+  spec.steps = {
+    create: ['Název a vlastník', 'Schéma'],
+    starter: ['Šablona a název', 'Schéma', 'Zdroj a období'],
+    add: ['Cíl a větev', 'Podmínka', 'Návaznosti'],
+    edit: ['Zadání cíle', 'Podmínka'],
+    links: ['Návaznosti'],
+  }[op];
+  spec.submitLabel = ['create', 'starter'].includes(op)
+    ? 'Vytvořit strom'
+    : direct
+      ? 'Přidat cíl'
+      : 'Odeslat návrh';
+}
+
+export async function goalWorkflow(auth, browser, api, current, nodes, action, initial, active) {
+  const identity = auth.current;
+  let tree = current,
+    catalog;
+  const treeSpec = {
+    title: 'Strom',
+    draftLabel: 'Strom',
+    confirmDiscard: true,
+    mount,
+    async restore(body) {
+      const op = body.fields.mode;
+      if (!['create', 'starter'].includes(op)) invalid();
+      if (op === 'starter') {
+        catalog = await auth.rpc('starter', { p_action: 'list', p_data: {} });
+        if (!catalog.items.length) throw new Error('not_found');
+      }
+      configure(treeSpec, op);
+    },
+  };
+  const goalSpec = {
+    title: 'Cíl',
+    draftLabel: 'Cíl',
+    confirmDiscard: true,
+    mount,
+    async restore(body) {
+      const id = body.answers?.[0];
+      const [graph, progress] = await Promise.all([api.get(id), createProgress(auth.rpc).tree(id)]);
+      const { node } = goalTarget(body, graph);
+      if (graph.rev !== progress.rev || graph.id !== progress.tree || graph.scheme === null)
+        throw new Error('conflict');
+      if (
+        node &&
+        !progress.items.some(
+          (p) => p.id === node.id && p.version === node.version && p.state !== 'achieved',
+        )
+      )
+        throw new Error('not_found');
+      tree = graph;
+      nodes = graph.nodes;
+      configure(goalSpec, body.fields.mode, tree);
+    },
+  };
+  const flow = createWorkflows(auth, { tree: treeSpec, goal: goalSpec }, () => browser.reset());
+  if (action === 'drafts') return flow.browse('goals');
+  if (['create', 'starter'].includes(action)) {
+    const draft = { fields: { mode: action } };
+    await treeSpec.restore(draft);
+    if (auth.current === identity && active()) return flow.start('tree', draft);
+    return;
+  }
+  configure(goalSpec, action, tree);
+  return flow.start('goal', goalDraft(action, tree, initial));
+
+  function mount({ panels, body, signal, refresh }) {
+    const f = body.fields,
+      op = f.mode,
+      starter = op === 'starter',
+      isTree = starter || op === 'create',
+      add = op === 'add',
+      links = op === 'links',
+      withParents = links || add;
+    const target = isTree ? {} : goalTarget(body, tree);
+    const { node, stale } = target;
+    const [first, second, third] = panels;
+    for (const p of panels) p.classList.add('gw-step');
+    const field = (name) => panels.map((p) => p.querySelector(`[name="${name}"]`)).find(Boolean);
+    const value = (name) => field(name)?.value ?? '';
+    const text = (name) => field(name)?.selectedOptions?.[0]?.textContent || '';
+    const selected = () =>
+      Array.from(panels.at(-1).querySelectorAll('[name=parent]:checked'), (el) => el.value);
+    const sourcePanel = starter ? third : second;
+    const sourceHtml = '<label>Zdroj<select required name="source"></select></label>';
+    const participant = tree?.owner
+      ? { [tree.owner]: title(tree.owner) }
+      : { pair: 'Oba', daniel: 'Daniel', gabriela: 'Gabriela' };
+    let template,
+      generation = 0,
+      revisions = new Map(),
+      loading = false;
+    const choices = new Map([[f.kind, f.category]]);
+    const reviewedSources = new Set();
+    async function loadSources() {
+      const key = ++generation,
+        kind = value('kind'),
+        source = field('source');
+      const manual = kind === 'manual';
+      if (!starter) {
+        const group = second.querySelector('.gw-auto');
+        group.hidden = manual;
+        for (const el of group.querySelectorAll('input,select')) el.disabled = manual;
+        field('description').required = manual;
+        field('description').oninput();
+      }
+      loading = !manual;
+      if (manual) return;
+      source.innerHTML = '<option value="">Načítám…</option>';
+      const versions = new Map();
+      try {
+        const list = await sources(auth.rpc, kind, null, versions);
+        if (signal.aborted || key !== generation) return;
+        revisions = versions;
+        const id = choices.get(kind);
+        const old = body.refs?.find((r) => r.type === sourceTypes[kind] && r.id === id);
+        const outdated = old && !reviewedSources.has(kind) && old.rev !== versions.get(id);
+        source.innerHTML = options(
+          {
+            '': !Object.keys(list).length
+              ? 'Žádný dostupný zdroj'
+              : outdated
+                ? 'Vyber znovu zdroj'
+                : 'Vyber zdroj',
+            ...list,
+          },
+          outdated ? '' : id,
+        );
+      } catch {
+        if (key === generation) source.innerHTML = '<option value="">Zdroj nelze načíst</option>';
+      } finally {
+        if (key === generation && !signal.aborted) {
+          loading = false;
+          refresh();
+        }
+      }
+    }
+    function bindSources() {
+      field('kind').onchange = loadSources;
+      field('source').onchange = () => {
+        reviewedSources.add(value('kind'));
+        choices.set(value('kind'), value('source'));
+      };
+      const note = document.createElement('p');
+      sourcePanel.append(note);
+      const period = () =>
+        (note.textContent =
+          value('kind') !== 'manual' && value('history') === 'all'
+            ? 'Dříve potvrzené záznamy mohou ihned splnit i více cílů.'
+            : '');
+      field('history').onchange = period;
+      field('kind').addEventListener('change', period);
+      period();
+      loadSources();
+    }
+    function checkText(name) {
+      const el = field(name);
+      el.oninput = () =>
+        el.setCustomValidity(el.required && !el.value.trim() ? 'Vyplň prosím text.' : '');
+      el.oninput();
+    }
+    if (isTree) {
+      if (starter)
+        append(
+          first,
+          select(
+            'Šablona',
+            'template',
+            Object.fromEntries(catalog.items.map((t) => [t.id, t.name])),
+            f.rule,
+          ) + '<div class="gw-preview"></div>',
+        );
+      append(first, '<label>Název stromu<input required maxlength="120" name="name"></label>');
+      append(second, schemeChoice);
+      field('scheme').value = f.branch || '';
+      if (!starter)
+        append(
+          first,
+          select('Pro koho', 'scope', scopes, f.scope) +
+            '<p>Strom uvidíte oba. U osobního stromu může druhý člen navrhovat cíle.</p>',
+        );
+      else {
+        const preview = first.querySelector('.gw-preview');
+        function choose(initial) {
+          template = catalog.items.find((t) => t.id === value('template'));
+          const personal = template.scope === 'personal';
+          preview.textContent = [
+            scopes[template.scope],
+            template.steps.map(([name]) => name).join(' → '),
+            'Vedlejší cíle · ' + template.branches.map((b) => b[1]).join(' · '),
+          ].join('\n');
+          if (!initial && value('name') === field('name').defaultValue)
+            field('name').value = template.name;
+          field('name').defaultValue = template.name;
+          const types = personal
+            ? { task: kinds.task }
+            : { format: kinds.format, activity: kinds.activity };
+          field('kind').innerHTML = options(types, initial ? f.kind : value('kind'));
+          if (!initial) {
+            field('name').oninput();
+            loadSources();
+          }
+        }
+        append(
+          third,
+          '<label>Co se počítá<select required name="kind"></select></label>' +
+            sourceHtml +
+            select('Započítat', 'history', periods, f.history ?? 'after') +
+            '<p>Vedlejší cíle potvrzujete oba ručně. Odměny můžete doplnit později.</p>',
+        );
+        field('template').onchange = () => choose(false);
+        choose(true);
+        if (f.rule && (f.rule !== template.id || f.count !== catalog.version))
+          append(
+            first,
+            '<label><input type="checkbox" required name="review"> Šablona se změnila. Potvrzuji nový výběr.</label>',
+          );
+        bindSources();
+      }
+      field('name').value = f.name ?? template?.name ?? '';
+      checkText('name');
+    } else {
+      append(
+        first,
+        `<strong>${safe(tree.name)}${links ? ' · ' + safe(node.body.title) : ''}</strong>`,
+      );
+      if (stale)
+        append(
+          first,
+          '<label><input type="checkbox" required name="review"> Strom se změnil. Potvrzuji aktuální zadání a znovu zkontroluji návaznosti.</label>',
+        );
+      if (!links) {
+        append(
+          first,
+          `<label>Název cíle<input name="title" maxlength="120" required></label>${iconField(f.icon, true)}${add ? select('Větev', 'branch', paths, f.branch) : ''}`,
+        );
+        field('title').value = f.title;
+        checkText('title');
+        append(
+          second,
+          select('Podmínka', 'kind', kinds, f.kind) +
+            `<div class="gw-auto">${sourceHtml}
+ <label>Počet<input name="count" type="number" min="1" max="999999" required></label>
+ ${select('Účastník', 'participant', participant, f.participants)}
+ ${select('Započítat', 'history', periods, f.history)}</div>
+ <label>Popis podmínky<textarea maxlength="4000" rows="3" name="description"></textarea></label>`,
+        );
+        field('count').value = f.count;
+        field('description').value = f.description;
+        checkText('description');
+        bindSources();
+      }
+      if (withParents) {
+        const last = panels.at(-1);
+        append(
+          last,
+          '<div class="ge-parents"></div>' + select('Pro odemknutí splnit', 'gate', gates, f.gate),
+        );
+        const box = last.querySelector('.ge-parents'),
+          parents = new Set(target.parents);
+        const gate = () => (field('gate').parentElement.hidden = selected().length < 2);
+        function update() {
+          const list = allowedParents(nodes, node, add ? value('branch') === 'side' : node.side);
+          box.innerHTML =
+            '<strong>Předchozí cíle</strong><small>Bez výběru se cíl odemkne hned.</small><div>' +
+            list
+              .map(
+                (n) =>
+                  `<label><input type="checkbox" name="parent" value="${safe(n.id)}" ${parents.has(n.id) ? 'checked' : ''}>${safe(n.body.title)}${n.side ? ' · vedlejší' : ''}</label>`,
+              )
+              .join('') +
+            '</div>';
+          gate();
+        }
+        box.onchange = (e) => {
+          if (e.target.checked) parents.add(e.target.value);
+          else parents.delete(e.target.value);
+          gate();
+        };
+        if (add) field('branch').onchange = update;
+        update();
+      }
+    }
+
+    const approval = !isTree && (!add || !tree.editable);
+    if (approval) append(panels.at(-1), '<p>Změna začne platit až po schválení druhým členem.</p>');
+    function read() {
+      const fields = { mode: op },
+        refs = [];
+      const data = { fields, refs };
+      if (isTree) {
+        Object.assign(fields, {
+          name: value('name'),
+          scope: template?.scope || value('scope'),
+          branch: value('scheme'),
+        });
+        if (starter) {
+          const reviewed = !field('review') || field('review').checked;
+          Object.assign(fields, {
+            rule: reviewed ? template.id : f.rule,
+            count: reviewed ? catalog.version : f.count,
+          });
+        }
+      } else {
+        const reviewed = !stale || field('review').checked;
+        const rev = reviewed ? tree.rev : body.answers[1];
+        data.answers = [
+          tree.id,
+          rev,
+          node?.id || null,
+          body.answers[3],
+          body.answers[4],
+          ...selected(),
+        ];
+        // A partner can propose a goal but does not own the personal tree's draft reference.
+        if (tree.editable) {
+          refs.push({ type: 'tree', id: tree.id, rev });
+          if (node) refs.push({ type: 'goal', id: node.id, rev: node.version });
+        }
+        if (!links)
+          Object.assign(fields, {
+            title: value('title'),
+            description: value('description'),
+            icon: value('icon'),
+            participants: value('participant'),
+            count: value('count'),
+          });
+        if (withParents) Object.assign(fields, { gate: value('gate'), branch: value('branch') });
+      }
+      if (field('kind')) {
+        const kind = value('kind'),
+          id = kind === 'manual' ? '' : loading ? choices.get(kind) || '' : value('source');
+        Object.assign(fields, { kind, category: id, history: value('history') });
+        const rev = loading
+          ? body.refs?.find((r) => r.type === sourceTypes[kind] && r.id === id)?.rev
+          : revisions.get(id);
+        if (id && Number.isSafeInteger(rev)) refs.push({ type: sourceTypes[kind], id, rev });
+      }
+      return data;
+    }
+    function summary() {
+      const parts = isTree
+        ? [value('name'), scopes[template?.scope || value('scope')], text('scheme'), template?.name]
+        : [
+            tree.name,
+            links ? node.body.title : value('title'),
+            links ? '' : iconLabel(value('icon')),
+            text('branch'),
+          ];
+      if (field('kind')) {
+        parts.push(text('kind'));
+        if (value('kind') !== 'manual')
+          parts.push(
+            text('source'),
+            starter ? '' : value('count') + '× · ' + text('participant'),
+            text('history'),
+          );
+        parts.push(value('description'));
+      }
+      if (withParents)
+        parts.push(
+          selected().length
+            ? (selected().length > 1 ? text('gate') : 'Předchozí cíl') +
+                ' · ' +
+                selected()
+                  .map((id) => nodes.find((n) => n.id === id).body.title)
+                  .join(', ')
+            : 'Bez předchozích cílů',
+        );
+      if (approval) parts.push('Změna čeká na schválení druhým členem.');
+      return parts.filter(Boolean).join('\n');
+    }
+    function prepare({ fields: d, answers }, request) {
+      if (starter) {
+        const command = starterCommand(
+          template,
+          catalog.version,
+          auth.role,
+          { ...d, scheme: d.branch, source: d.category },
+          request,
+        );
+        return () => auth.rpc('starter', structuredClone(command));
+      }
+      const input = { node };
+      if (isTree) Object.assign(input, { scope: d.scope, name: d.name.trim(), scheme: d.branch });
+      else {
+        if (!links)
+          input.body = {
+            title: d.title.trim(),
+            description: d.description.trim(),
+            icon: d.icon,
+            rule:
+              d.kind === 'manual'
+                ? { kind: d.kind }
+                : {
+                    kind: d.kind,
+                    participant: d.participants,
+                    source: d.category,
+                    count: Number(d.count),
+                    history: d.history === 'all',
+                  },
+          };
+        if (withParents) {
+          input.parents = answers.slice(5);
+          input.gate = input.parents.length > 1 ? d.gate : 'all';
+        }
+        if (add) {
+          input.side = d.branch === 'side';
+          input.position = placement(nodes, input.parents, target.point);
+        }
+      }
+      return api.prepare(op, tree, input, request);
+    }
+    let send;
+    return {
+      read,
+      summary,
+      async submit({ body: sent, request }) {
+        if (!send) {
+          const now = read();
+          if (
+            Object.keys(now.fields).some((k) => now.fields[k] !== sent.fields[k]) ||
+            JSON.stringify(now.answers) !== JSON.stringify(sent.answers)
+          )
+            return { confirmed: false, reason: 'Zkontroluj změněné údaje a ulož koncept znovu.' };
+          try {
+            send = prepare(sent, request);
+          } catch {
+            return { confirmed: false, reason: 'Zkontroluj zadání a podmínky.' };
+          }
+        }
+        try {
+          const result = await send();
+          return {
+            confirmed: true,
+            value: {
+              tree: starter ? result.tree : result.id || tree.id,
+              node: result.node,
+              message: result.proposal
+                ? 'Návrh čeká na rozhodnutí.'
+                : starter
+                  ? 'Strom je připravený.'
+                  : 'Změna uložena.',
+              editing: !starter,
+            },
+          };
+        } catch (error) {
+          if (!error.status || error.status >= 500 || [408, 429].includes(error.status))
+            throw error;
+          send = null;
+          return {
+            confirmed: false,
+            reason: error.reason || 'Změnu nelze uložit. Ulož koncept a znovu ho otevři.',
+          };
+        }
+      },
+    };
+  }
+}

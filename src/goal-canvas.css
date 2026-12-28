@@ -980,3 +980,83 @@ body.checking #goalBoard {
     height: clamp(330px, calc(100dvh - 490px), 605px);
   }
 }
+
+.workflow .gw-step {
+  overflow-wrap: anywhere;
+}
+.workflow .gw-step label:not(:has(input[type='checkbox'])) {
+  display: block;
+  margin: 12px 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-weight: 700;
+}
+.workflow .gw-step label:focus-within {
+  outline: none;
+}
+.workflow .gw-step :is(input:not([type='checkbox'], [type='hidden']), textarea, select) {
+  display: block;
+  position: static;
+  opacity: 1;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 10px;
+}
+.workflow .gw-step label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  min-height: 44px;
+  border: 0;
+}
+.workflow .gw-step input[type='checkbox'] {
+  position: static;
+  opacity: 1;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.workflow .gw-step small {
+  display: block;
+}
+.gw-preview,
+.gw-step ~ .wf-review {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gw-preview {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 12px;
+  line-height: 1.55;
+}
+.workflow:has(.gw-step) button.wf-primary:hover:enabled {
+  background: var(--accent);
+  color: var(--on);
+}
+@media (min-width: 1050px) {
+  dialog.workflow:has(.gw-step:nth-of-type(3)) {
+    width: min(1190px, 94vw);
+  }
+}
+.workflow .gw-step label:not(:has(input[type='checkbox'])) {
+  margin-block: 8px;
+}
+.workflow .gw-step p {
+  margin-block: 8px;
+}
+.workflow .gw-step textarea {
+  resize: vertical;
+}
+.workflow .gw-step .gw-auto + label textarea {
+  min-height: 65px;
+}
+.workflow .gw-step .gw-auto[hidden] {
+  display: none;
+}
