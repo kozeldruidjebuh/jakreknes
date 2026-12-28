@@ -20,8 +20,8 @@ const messages = {
   expired: 'Přihlášení vypršelo.',
 };
 
-export function workflowModal(title, store) {
-  const dialog = element(document.body, 'dialog', '', 'workflow');
+export function workflowModal(title, store, host) {
+  const dialog = element(host || document.body, host ? 'section' : 'dialog', '', 'workflow');
   dialog.setAttribute('aria-label', title);
   const head = element(dialog, 'div', '', 'wf-head');
   const heading = element(head, 'h2', title);
@@ -33,13 +33,14 @@ export function workflowModal(title, store) {
   function close(value) {
     if (!opened.delete(close)) return;
     controller.abort();
-    dialog.close();
+    if (!host) dialog.close();
     dialog.remove();
     resolve(value);
   }
   opened.add(close);
   const cancel = element(head, 'button', 'Zavřít');
   cancel.onclick = () => close();
+  if (host) head.remove();
   const content = element(dialog, 'div');
   const alert = element(dialog, 'p');
   alert.setAttribute('role', 'alert');

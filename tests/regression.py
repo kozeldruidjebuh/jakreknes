@@ -99,7 +99,7 @@ def scenario(browser, role, width, modern=False):
         )
         if width <= 760:
             tabs = loc("#tabs > button:visible")
-            expect(tabs).to_have_count(5 if modern else 4)
+            expect(tabs).to_have_count(5)
             assert tabs.evaluate_all("""buttons => buttons.every(el =>
                 el.clientHeight >= 44 && el.scrollWidth <= el.clientWidth + 1
             )""")
@@ -109,6 +109,7 @@ def scenario(browser, role, width, modern=False):
         else document.body.dataset.theme = theme
     }""", original_theme)
     if modern:
+        page.click("#settings")
         page.click("#permissions")
         page.select_option("#rights select", index=1)
         page.click("[data-op=propose]")
@@ -122,6 +123,7 @@ def scenario(browser, role, width, modern=False):
         expect(loc("#add")).to_have_count(int(role == "gabriela"))
         # Simulate receiving a proposal from the other member.
         rights["mine"] = False
+        page.click("#settings")
         page.click("#permissions")
         page.click("[data-op=accept]")
         expect(loc("#rightsMessage")).to_have_text("Změna platí.")

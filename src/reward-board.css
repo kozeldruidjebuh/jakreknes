@@ -146,9 +146,6 @@ body.checking .rw-dialog {
   color: var(--muted);
   font-size: 14px;
 }
-#taskBoard .tb-tabs {
-  grid-template-columns: 0.72fr 1.24fr 1fr 1fr;
-}
 #taskBoard .tb-tabs + .rw-panel {
   margin-top: 16px;
 }
@@ -156,5 +153,84 @@ body.checking .rw-dialog {
   #taskBoard .tb-tabs button {
     font-size: 12px;
     padding-inline: 1px;
+  }
+}
+
+body.checking #giftBoard {
+  visibility: hidden;
+}
+#giftBoard {
+  margin: auto;
+  max-width: 1180px;
+  padding: 16px 0 42px;
+  overflow-wrap: anywhere;
+}
+#giftBoard .gb-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  max-width: 520px;
+  background: var(--soft);
+  border-radius: 16px;
+  margin-bottom: 20px;
+}
+#giftBoard .gb-tabs button {
+  padding: 4px;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+}
+#giftBoard .gb-tabs [aria-pressed=true] {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: 0 1px 5px #15153522;
+}
+#giftBoard :is(button,input,select) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+}
+#giftBoard h2 {
+  font-size: 20px;
+  margin: 0 0 14px;
+}
+.gb-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gb-filters input {
+  margin: 0;
+  flex: 2 1 155px;
+}
+.gb-filters select {
+  flex: 1 1 145px;
+  text-overflow: ellipsis;
+}
+#giftBoard .rw-card {
+  grid-template-columns: 36px minmax(0, 1fr) 10px;
+}
+#giftBoard .rw-card small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+#giftBoard .rw-list {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 420px) {
+  #giftBoard .gift-stock {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  #giftBoard .gift-stock input {
+    margin: 0;
+  }
+  .gb-filters select {
+    flex-basis: 100%;
   }
 }

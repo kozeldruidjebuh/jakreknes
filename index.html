@@ -28,7 +28,7 @@
 <button id="showPlans"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#lightbulb"/></svg><span>Nápady<span id="newsCount"></span></span></button>
 <button id="showTasks"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#clipboard-text"/></svg><span>Úkoly</span></button>
 <button id="showGoals"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#trophy"/></svg><span>Úspěchy</span></button>
-<button id="permissions" hidden><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#lock-key"/></svg><span id="rightsLabel">Oprávnění</span></button>
+<button id="showGifts"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#gift"/></svg><span>Dárky</span></button>
 <div class="quickThemes" role="group" aria-label="Motiv"><button data-theme="light" aria-label="Světlý" title="Světlý"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#sun"/></svg></button><button data-theme="nature" aria-label="Přírodní" title="Přírodní"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#leaf"/></svg></button><button data-theme="dark" aria-label="Tmavý" title="Tmavý"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#moon"/></svg></button></div>
 </nav>
 <dialog id="preferences" aria-labelledby="prefTitle">
@@ -36,6 +36,7 @@
 <h3>Motiv</h3>
 <div id="themeOptions" role="group" aria-label="Osobní motiv"><button data-theme="light"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#sun"/></svg>Světlý</button><button data-theme="nature"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#leaf"/></svg>Přírodní</button><button data-theme="dark"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#moon"/></svg>Tmavý</button></div>
 <p role="status" id="themeStatus"></p>
+<button id="permissions" aria-haspopup="dialog" hidden><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#lock-key"/></svg><span id="rightsLabel">Oprávnění</span></button>
 <button hidden id="openActivities" aria-haspopup="dialog">Aktivity a předvolby</button>
 <button hidden id="emailPrefs">E-mailová oznámení</button>
 <h3>Přihlášení</h3>
@@ -52,7 +53,7 @@
 <div class="row"><h2 id="alertsTitle" tabindex="-1">Oznámení</h2><button id="dismissAlerts" aria-label="Zavřít oznámení">×</button></div>
 <div id="alertBody"></div><p role="status" id="alertStatus"></p></dialog>
 <p id="notice" role="status"></p>
-<p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="goalBoard"></div><div hidden id="taskBoard"></div><div hidden id="board"></div><main>
+<p id="storageWarning" hidden>Prohlížeč blokuje uložení přihlášení v této kartě. Po obnovení bude potřeba nový kód.</p><div hidden id="giftBoard"></div><div hidden id="goalBoard"></div><div hidden id="taskBoard"></div><div hidden id="board"></div><main>
 <section>
 <nav><h2 id="month"></h2><div><button id="prev" aria-label="Předchozí měsíc"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#caret-left"/></svg></button> <button id="next" aria-label="Další měsíc"><svg aria-hidden="true" width="20" height="20"><use href="./src/phosphor.svg#caret-right"/></svg></button> <button id="today">Dnes</button></div></nav>
 <div id="periodMode" role="group" aria-label="Rozsah kalendáře" hidden><button id="monthly" aria-pressed="true">Měsíc</button><button id="quarterly" aria-pressed="false">Čtvrtletí</button></div>

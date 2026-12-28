@@ -598,6 +598,7 @@ function createGoalCanvas(auth, notify, browser) {
   }
   return {
     open,
+    reward: rewards.open,
     async event(kind, id) {
       const token = serial;
       const target =

@@ -1,4 +1,3 @@
-import { openGiftStock } from './gift-stock.js';
 import { iconSvg } from './icon-picker.js';
 import { showPage, $, safe, title } from './ui.js';
 import { createRewardBoard } from './reward-board.js';
@@ -71,7 +70,6 @@ function tabs(active) {
     ['all', 'Vše'],
     ['waiting', 'Čeká na mě'],
     ['done', 'Splněné'],
-    ['earned', 'Odměny'],
   ]
     .map(
       ([key, text]) =>
@@ -230,13 +228,6 @@ function createTaskBoard(auth, onChange, browser) {
     const key = ++serial;
     screen = mode;
     task = id ? { id } : null;
-    if (mode === 'earned') {
-      paint(
-        `<div class="tb-row"><h2>Moje odměny</h2>${btn('stock', 'Moje zásoba dárků', 'primary')}${btn('back', '← Úkoly', 'tb-link')}</div>${tabs('earned')}`,
-      );
-      rewards.mount(root, null);
-      return;
-    }
     paint('<p role="status">Načítám úkoly…</p>');
     root.inert = false;
     try {
@@ -353,8 +344,6 @@ function createTaskBoard(auth, onChange, browser) {
     if (!canOpen()) return;
     if (a === 'detail') return load(id, 'detail');
     if (a === 'back') return load();
-    if (a === 'stock') return openGiftStock(auth, browser);
-    if (a === 'earned') return load(null, 'earned');
     if (a === 'categories') return load(null, 'categories');
     if (['all', 'waiting', 'done', 'prev', 'next'].includes(a)) {
       if (a === 'next' || a === 'prev')
