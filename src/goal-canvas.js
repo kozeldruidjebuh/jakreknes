@@ -1,3 +1,4 @@
+import { arrow, mapSummary, route, scenery, stop } from './goal-map.js';
 import { iconSvg } from './icon-picker.js';
 import { starters, play } from './goal-play.js';
 import { createRewardBoard } from './reward-board.js';
@@ -174,21 +175,23 @@ function createGoalCanvas(auth, notify, browser) {
       }
       if (!nodes) throw { reason: 'Strom se mezitím změnil. Načti ho znovu.' };
       notify();
+      const map = graph.scheme === 'map' && nodes.length > 0;
       const unassigned = graph.scheme === null;
       if (unassigned && (nodes.length || graph.pending.length))
         throw { reason: 'Strom se změnil. Před volbou schématu je nutná kontrola.' };
       root.innerHTML = `<div class="gc-bar"><select id="gc-tree" aria-label="Strom úspěchů">${items.map((t) => `<option value="${safe(t.id)}" ${t.id === selected ? 'selected' : ''}>${safe(t.name)} · ${t.owner ? safe(title(t.owner)) : 'Společný'}</option>`).join('')}</select>
  ${nodes.length ? `<div class="gc-mode"><button aria-pressed="true" data-mode="view">Prohlížet</button><button aria-pressed="false" data-mode="move">${graph.editable ? 'Upravit' : 'Navrhovat'}</button></div>` : ''}</div>
- ${Object.hasOwn(schemes, graph.scheme) ? `<p class="gc-scheme">${schemes[graph.scheme]} · společné schéma</p>` : ''}
+ ${map ? mapSummary(nodes) : Object.hasOwn(schemes, graph.scheme) ? `<p class="gc-scheme">${schemes[graph.scheme]} · společné schéma</p>` : ''}
  <div class="ge-tools"><button data-ge="create">＋ Nový strom</button>
  ${graph.pending.length ? `<button data-ge="proposals">Návrhy (${graph.pending.length})</button>` : ''}
  <button data-ge="add" ${nodes.length || unassigned ? 'hidden' : ''}>${graph.editable ? '＋ Přidat cíl' : '＋ Navrhnout cíl'}</button></div>
  ${notice ? `<p role="status" class="ge-notice">${safe(notice)}</p>` : ''}
  ${
    nodes.length
-     ? `<div class="gc-grid"><div class="gc-stage" tabindex="0" role="group" aria-label="Mapa cílů" aria-describedby="gc-help">
+     ? `<div class="gc-grid"><div class="gc-stage${map ? ' gm-map' : ''}" tabindex="0" role="group" aria-label="Mapa cílů" aria-describedby="gc-help">
+ ${map ? scenery : ''}
  <div class="gc-status" role="status"></div>
- <div class="gc-world"><svg class="gc-links" aria-hidden="true" width="1" height="1"><defs><marker id="gc-tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z"/></marker></defs></svg>${nodes.map(card).join('')}</div>
+ <div class="gc-world"><svg class="gc-links" aria-hidden="true" width="1" height="1"><defs><marker id="gc-tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z"/></marker>${map ? arrow : ''}</defs></svg>${nodes.map((n) => (map ? stop(n, labels[n.p.state], icon(n.p.state)) : card(n))).join('')}</div>
  <div class="gc-controls">${[
    ['minus', 'Oddálit'],
    ['plus', 'Přiblížit'],
@@ -227,6 +230,8 @@ function createGoalCanvas(auth, notify, browser) {
       aside = q('.gc-detail'),
       status = q('.gc-status');
     const index = new Map(nodes.map((n) => [n.id, n]));
+    const finder = q('[data-find-goal]');
+    const map = tree.scheme === 'map';
     const buttons = new Map([...world.querySelectorAll('button')].map((b) => [b.dataset.node, b]));
     let chosen = index.get(focus) || nodes.find((n) => n.p.state === 'open' && !n.side) || nodes[0],
       moving = false,
@@ -238,11 +243,12 @@ function createGoalCanvas(auth, notify, browser) {
     const points = new Map();
     const edges = nodes.flatMap((n) =>
       n.parents.map((parent) => {
+        if (map) return route(links, n, index.get(parent));
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         if (n.side) path.setAttribute('stroke-dasharray', '5 5');
         path.setAttribute('marker-end', 'url(#gc-tip)');
         links.append(path);
-        return { path, parent, child: n.id };
+        return { parent, child: n.id, draw: (a, b) => path.setAttribute('d', edge(a, b)) };
       }),
     );
     const ports = nodes.map((n) => {
@@ -272,21 +278,21 @@ function createGoalCanvas(auth, notify, browser) {
         const { x, y } = coords(index.get(b.dataset.port));
         b.style.transform = `translate(${x + (vertical ? 84 : 186)}px,${y + (vertical ? 126 : 54)}px)`;
       }
-      for (const e of edges)
-        e.path.setAttribute('d', edge(coords(index.get(e.parent)), coords(index.get(e.child))));
+      for (const e of edges) e.draw(coords(index.get(e.parent)), coords(index.get(e.child)));
     }
     function render() {
       world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.scale})`;
-      stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
+      if (!map) stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
       q('output').textContent = Math.round(view.scale * 100) + ' %';
     }
-    function reset() {
+    function reset(initial = false) {
       if (!stage.clientWidth) return;
       cancel();
       vertical = stage.clientWidth < 610;
       draw();
       view = fit(nodes.map(coords), stage.clientWidth, stage.clientHeight);
       minScale = Math.min(0.35, view.scale);
+      if (map && initial && view.scale < 0.42) return center(chosen);
       render();
     }
     function center(n) {
@@ -298,6 +304,7 @@ function createGoalCanvas(auth, notify, browser) {
     }
     function select(n, reveal = false) {
       chosen = n;
+      if (finder) finder.value = n.id;
       for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(n.id === id));
       rewards.clear();
       aside.innerHTML = details(n, index);
@@ -336,6 +343,14 @@ function createGoalCanvas(auth, notify, browser) {
         aside.scrollIntoView({ block: 'nearest' });
       }
     }
+    if (finder)
+      finder.onchange = () => {
+        const n = index.get(finder.value);
+        center(n);
+        select(n);
+        buttons.get(n.id).focus({ preventScroll: true });
+        stage.scrollIntoView({ block: 'nearest' });
+      };
     aside.onclick = (e) => {
       const b = e.target.closest('[data-parent]');
       if (!b) return;
@@ -594,9 +609,9 @@ function createGoalCanvas(auth, notify, browser) {
         render();
       }
     };
-    reset();
+    reset(true);
     setMode(editing);
-    const observer = new ResizeObserver(reset);
+    const observer = new ResizeObserver(() => reset(true));
     observer.observe(stage);
     return () => {
       observer.disconnect();
