@@ -114,3 +114,22 @@ test('only reviewed shared references are sent for promises', () => {
   assert.throws(promise);
   assert.throws(() => goalCommand('complete', tree, { node }));
 });
+
+test('tree creation requires an explicit shared scheme for either ownership mode', () => {
+  for (const scope of ['personal', 'shared']) {
+    for (const scheme of ['map', 'rpg']) {
+      const fields = { scope, name: 'Test', scheme };
+      assert.deepEqual(goalCommand('create', null, fields, request).p_data, { request, ...fields });
+    }
+    for (const scheme of [null, undefined, 'tree', 'constructor', ['map']])
+      assert.throws(() => goalCommand('create', null, { scope, name: 'Test', scheme }, request));
+  }
+});
+
+test('only an editable and empty unassigned tree can receive its first scheme', () => {
+  const empty = { ...tree, scheme: null, nodes: [], pending: [] };
+  const choose = (t) => goalCommand('scheme', t, { scheme: 'map' }, request);
+  assert.deepEqual(choose(empty).p_data, { request, tree: tree.id, rev: 4, scheme: 'map' });
+  for (const patch of [{ scheme: 'rpg' }, { editable: false }, { nodes: [node] }, { pending: [{}] }])
+    assert.throws(() => choose({ ...empty, ...patch }));
+});

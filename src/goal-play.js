@@ -1,5 +1,6 @@
+import { treeScheme } from './goals.js';
 import { safe, title } from './ui.js';
-import { options, sources } from './goal-editor.js';
+import { options, sources, schemeChoice } from './goal-editor.js';
 import { createProgress } from './progress.js';
 
 export function starterCommand(spec, version, role, fields, request = crypto.randomUUID()) {
@@ -17,6 +18,7 @@ export function starterCommand(spec, version, role, fields, request = crypto.ran
       request,
       version,
       id: spec.id,
+      scheme: treeScheme(fields.scheme),
       name: fields.name.trim(),
       participant: personal ? role.toLowerCase() : 'pair',
       kind: fields.kind,
@@ -67,6 +69,7 @@ export function starters(root, auth, open) {
  <small>Vedlejší cíle · ${spec.branches.map((b) => safe(b[1])).join(' · ')}</small>
  <label>Název stromu<input required maxlength="120" name="name" value="${safe(spec.name)}"></label>
  <strong>${personal ? 'Osobní strom · ' + safe(auth.role) : 'Společný strom · počítá se vám oběma'}</strong>
+ ${schemeChoice}
  <label>Co se počítá<select name="kind">${options(personal ? { task: 'Kategorie úkolu' } : { format: 'Typ nápadu', activity: 'Aktivita' })}</select></label>
  <label>Zdroj<select name="source" required></select></label>
  <label>Období<select name="history"><option value="after">Od odemknutí každého cíle</option><option value="all">Včetně potvrzené historie</option></select></label>

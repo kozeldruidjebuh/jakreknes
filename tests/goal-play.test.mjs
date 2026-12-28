@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { starterCommand, decisions } from '../src/goal-play.js';
 import { sources } from '../src/goal-editor.js';
 const spec = { id: 'sample', scope: 'shared' };
-const data = { name: ' Sample ', source: 'type', kind: 'format', history: 'after' };
+const data = { scheme: 'map', name: ' Sample ', source: 'type', kind: 'format', history: 'after' };
 test('template activation only submits the chosen settings', () => {
   const cmd = starterCommand(
     spec,
@@ -16,6 +16,7 @@ test('template activation only submits the chosen settings', () => {
     p_action: 'create',
     p_data: {
       id: 'sample',
+      scheme: 'map',
       version: 1,
       participant: 'pair',
       name: 'Sample',
@@ -41,7 +42,7 @@ test('personal milestones select the signed in member and a task category', () =
   assert.equal(cmd.p_data.participant, 'example');
 });
 test('incomplete setup cannot start a graph', () => {
-  for (const change of [{ name: ' ' }, { history: undefined }, { source: '' }, { kind: 'task' }])
+  for (const change of [{ scheme: undefined }, { scheme: 'unknown' }, { name: ' ' }, { history: undefined }, { source: '' }, { kind: 'task' }])
     assert.throws(() => starterCommand(spec, 1, 'Example', { ...data, ...change }));
 });
 test('progress decisions distinguish author, reviewer and closed claims', () => {

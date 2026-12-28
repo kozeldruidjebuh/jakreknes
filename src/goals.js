@@ -1,5 +1,12 @@
 import { promiseItem } from './rewards.js';
 
+export const schemes = Object.freeze({ map: 'Herní mapa', rpg: 'RPG strom' });
+export function treeScheme(value) {
+  if (typeof value !== 'string' || !Object.hasOwn(schemes, value))
+    throw new TypeError('Choose a tree scheme');
+  return value;
+}
+
 const id = (value) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
     throw new TypeError('Invalid identifier');
@@ -52,10 +59,16 @@ export function goalCommand(op, tree, fields = {}, request = crypto.randomUUID()
     if (!['personal', 'shared'].includes(fields.scope) || !fields.name?.trim())
       throw new TypeError('Invalid tree');
     d.scope = fields.scope;
+    d.scheme = treeScheme(fields.scheme);
     d.name = fields.name;
   } else {
     d.tree = id(tree.id);
-    if (['accept', 'reject', 'withdraw'].includes(op)) {
+    if (op === 'scheme') {
+      if (tree.scheme !== null || !tree.editable || tree.nodes.length || tree.pending.length)
+        throw new TypeError('Tree scheme is fixed');
+      d.rev = revision(tree.rev);
+      d.scheme = treeScheme(fields.scheme);
+    } else if (['accept', 'reject', 'withdraw'].includes(op)) {
       const p = fields.proposal;
       if (
         p.tree !== d.tree ||
