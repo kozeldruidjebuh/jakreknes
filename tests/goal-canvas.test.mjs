@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { project, unproject, fit, zoomAt, combine, edge, card } from '../src/goal-canvas.js';
 
 test('layout coordinates survive a change of orientation', () => {
-  for (const vertical of [true, false]) {
+  for (const vertical of [true, false, 'up']) {
     for (const point of [
       { x: -7, y: 3 },
       { x: 0, y: 0 },

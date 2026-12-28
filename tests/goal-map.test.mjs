@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapSummary, stop, trail } from '../src/goal-map.js';
+import { lineage, mapSummary, stop, trail } from '../src/goal-map.js';
 
 const node = {
   id: 'a',
@@ -47,5 +47,28 @@ test('routes connect disc centres even when reversed or coincident', () => {
     assert.ok(d.startsWith('M102 46 '));
     assert.ok(d.endsWith(' ' + (point.x + 102) + ' ' + (point.y + 46)));
     assert.doesNotMatch(d, /NaN|Infinity/);
+  }
+});
+
+test('RPG shows the same gate, counts and progress without hints about rewards', () => {
+  const view = (n) => mapSummary([n], true) + stop(n, 'Probíhá', '', true);
+  assert.equal(view(node), view({ ...node, rewards: ['secret'], p: { ...node.p, rewards: 3 } }));
+  assert.match(view(node), /RPG strom/);
+  assert.match(view(node), /Vedlejší · Všechny/);
+  assert.match(view({ ...node, gate: 'any' }), /Vedlejší · Stačí jeden/);
+  assert.match(view(node), /stroke-dasharray="25 100"/);
+  assert.doesNotMatch(view(node), /<img/);
+  assert.match(view({ ...node, p: { ...node.p, state: 'locked' } }), /Zamčeno 1/);
+});
+test('straight RPG links join the same anchors even for coincident nodes', () => {
+  for (const end of [
+    { x: 220, y: -160 },
+    { x: 0, y: 0 },
+    { x: -220, y: 170 },
+  ]) {
+    const path = lineage({ x: 0, y: 0 }, end);
+    assert.ok(path.startsWith('M102 46 L'));
+    assert.ok(path.endsWith('L' + (102 + end.x) + ' ' + (46 + end.y)));
+    assert.doesNotMatch(path, /NaN|Infinity|C/);
   }
 });

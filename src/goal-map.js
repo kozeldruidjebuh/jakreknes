@@ -1,11 +1,11 @@
 import { safe } from './ui.js';
 import { iconSvg } from './icon-picker.js';
 
-export function mapSummary(nodes) {
+export function mapSummary(nodes, rpg = false) {
   const count = (state) => nodes.filter((n) => n.p.state === state).length;
-  return `<div class="gm-summary"><span class="gc-scheme">${iconSvg('map-trifold')} Herní mapa</span>
+  return `<div class="gm-summary"><span class="gc-scheme">${rpg ? iconSvg('crown') + ' RPG strom' : iconSvg('map-trifold') + ' Herní mapa'}</span>
     <span>Splněno ${count('achieved')} z ${nodes.length} · Zamčeno ${count('locked')}</span>
-    <select aria-label="Najít cíl na mapě" data-find-goal>${nodes
+    <select aria-label="Najít cíl ${rpg ? 've stromu' : 'na mapě'}" data-find-goal>${nodes
       .map(
         (n) =>
           `<option value="${safe(n.id)}">${safe(n.body.title)}${n.side ? ' · vedlejší' : ''}</option>`,
@@ -13,11 +13,11 @@ export function mapSummary(nodes) {
       .join('')}</select></div>`;
 }
 
-export function stop(n, label, status) {
+export function stop(n, label, status, rpg = false) {
   const { state, target, amount } = n.p;
   const done = Math.min(amount, target);
   const gate = n.parents.length < 2 ? '' : n.gate === 'all' ? 'Všechny' : 'Stačí jeden';
-  const branch = n.side ? 'Odbočka' : '';
+  const branch = n.side ? (rpg ? 'Vedlejší' : 'Odbočka') : '';
   const tags = [branch, gate].filter(Boolean).join(' · ');
   const name = [
     n.body.title,
@@ -35,7 +35,7 @@ export function stop(n, label, status) {
         <circle cx="42" cy="42" r="38"/><circle cx="42" cy="42" r="38" pathLength="100"
           stroke-dasharray="${target > 0 ? (100 * done) / target : 0} 100"/>
       </svg>
-      ${iconSvg(n.body.icon || 'flag')}<span class="gm-state">${status}</span>
+      ${rpg && state === 'locked' ? status : iconSvg(n.body.icon || 'flag')}${rpg && state === 'locked' ? '' : '<span class="gm-state">' + status + '</span>'}
     </span>
     <span class="gm-label"><strong>${safe(n.body.title)}</strong><small>${label} · ${done}/${target}</small></span>
     ${tags ? `<span class="gm-tags">${tags}</span>` : ''}
@@ -71,7 +71,17 @@ export function trail(a, b) {
   return `M${x} ${y} C${pts.slice(0, 3).join(' ')} C${pts.slice(3).join(' ')}`;
 }
 
-export function route(links, child, parent) {
+export function lineage(a, b) {
+  const x = a.x + 102,
+    y = a.y + 46;
+  const dx = b.x - a.x,
+    dy = b.y - a.y;
+  // Leave the caption below the upper node clear on short vertical links.
+  const t = dy < 0 ? 0.34 : 0.66;
+  return `M${x} ${y} L${x + t * dx} ${y + t * dy} L${x + dx} ${y + dy}`;
+}
+
+export function route(links, child, parent, rpg = false) {
   const svg = (tag) => document.createElementNS(links.namespaceURI, tag);
   const group = svg('g'),
     rim = svg('path'),
@@ -86,7 +96,7 @@ export function route(links, child, parent) {
     parent: parent.id,
     child: child.id,
     draw(a, b) {
-      const d = trail(a, b);
+      const d = rpg ? lineage(a, b) : trail(a, b);
       rim.setAttribute('d', d);
       path.setAttribute('d', d);
     },
