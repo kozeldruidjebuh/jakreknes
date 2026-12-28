@@ -10,9 +10,9 @@ def scenario(browser, width, role):
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     rows = [dict(id=str(UUID(int=i)), kind=k, object_id=str(UUID(int=10+i)),
-                 revision=1, created_at=f"2030-01-{16-i}T07:30:00Z", read_at=None if i<4 else "2030-01-15T07:50:00Z",
-                 reaction="pending" if i in (1,3) else "none", resolved_at=None)
-            for i,k in enumerate(["plan.propose","booking.confirm","rights.propose","plan.update"],1)]
+                 revision=1, created_at=f"2030-01-{16-i}T07:30:00Z", read_at=None if i<4 or i==5 else "2030-01-15T07:50:00Z",
+                 reaction="pending" if i in (1,3,5) else "none", resolved_at=None)
+            for i,k in enumerate(["plan.propose","booking.confirm","rights.propose","plan.update","series_collision.pending"],1)]
     rights = dict(flags=[False,True,True,False],version=1,pending=[True]*4,mine=False)
     prefs = dict(discreet=False,categories=["proposals","bookings","rights"],revision=0)
     booking = dict(SLOT,id=rows[1]["object_id"], booked=True, activities=["Film"],location="Doma",
@@ -64,9 +64,9 @@ def scenario(browser, width, role):
     p.click("#submit")
     p.fill("#pin","12345678")
     p.click("#submit")
-    expect(p.locator("#badge")).to_have_text("3")
+    expect(p.locator("#badge")).to_have_text("4")
     p.click("#bell")
-    expect(p.locator(".alertRow")).to_have_count(4)
+    expect(p.locator(".alertRow")).to_have_count(5)
     def check_layout():
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth && alerts.scrollWidth <= alerts.clientWidth")
     def shot(name):
@@ -75,6 +75,11 @@ def scenario(browser, width, role):
             p.screenshot(path=os.path.join(os.environ["SHOTS"], name+".png"))
     check_layout()
     shot("oznameni")
+    p.locator(".alertRow").last.click()
+    expect(p.locator("#alerts h3")).to_contain_text("Změna výskytů série")
+    expect(p.get_by_role("button", name="Zobrazit změny série")).to_be_visible()
+    assert rows[-1]["reaction"]=="pending"
+    p.click("text=Všechna oznámení")
     p.click("text=Označit vše jako přečtené")
     expect(p.locator("#alertStatus")).to_contain_text("Přečteno")
     expect(p.locator("#badge")).to_be_hidden()

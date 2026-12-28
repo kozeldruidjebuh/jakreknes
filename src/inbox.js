@@ -9,7 +9,7 @@ function eventId(value) {
 function item({ id, kind, object_id, revision, created_at, read_at, reaction, resolved_at }) {
   if (
     typeof kind !== 'string' ||
-    !/^[a-z]+(?:\.[a-z]+)*$/.test(kind) ||
+    !/^[a-z]+(?:_[a-z]+)*(?:\.[a-z]+)*$/.test(kind) ||
     !Number.isSafeInteger(revision) ||
     revision < 0 ||
     !['none', 'pending', 'answered', 'closed'].includes(reaction) ||
