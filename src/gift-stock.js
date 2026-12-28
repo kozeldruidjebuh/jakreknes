@@ -199,9 +199,9 @@ function giftEditor(browser, call, lookup, shared, live) {
   };
 }
 
-// Both management and a future parent picker use the same session-scoped dialog.
+// Management and the assignment picker use the same session-scoped dialog.
 // Picking returns an exact stock reference. No reward is created here.
-export function openGiftStock(auth, browser, { pick = false } = {}) {
+export function openGiftStock(auth, browser, { pick = false, create = false } = {}) {
   const ui = workflowModal(pick ? 'Vybrat dárek' : 'Moje zásoba dárků', createDraftStore(auth));
   ui.dialog.classList.add('gift-stock');
   async function request(name, args) {
@@ -308,12 +308,14 @@ export function openGiftStock(auth, browser, { pick = false } = {}) {
   }
   async function saved(result) {
     if (!ui.live() || !result) return;
+    if (pick && result.active) return choose(result);
+    if (pick) filter.value = 'all';
     await load();
     if (!ui.live()) return;
     ui.status.textContent = result.active
       ? 'Dárek uložen v zásobě.'
       : 'Dárek uložen jako neaktivní.';
-    if (pick && (result.active || filter.value === 'all')) await choose(result);
+    if (pick) ui.status.textContent += ' Pro přidělení ho výslovně vyber.';
   }
   async function current(row) {
     const latest = await lookup(row.id);
@@ -403,6 +405,11 @@ export function openGiftStock(auth, browser, { pick = false } = {}) {
     if (!query.value && term) ui.run(() => load());
   };
   ui.dialog.showModal();
-  ui.run(() => load());
+  ui.run(async () => {
+    if (!pick || !create) return load();
+    const result = await flow.start('gift', giftBody());
+    if (!result) return ui.close();
+    await saved(result);
+  });
   return ui.result;
 }

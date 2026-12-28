@@ -109,3 +109,26 @@ test('read filters never send identity or a hidden count', async () => {
   assert.deepEqual(await api.get(id), { id });
   assert.throws(() => api.list({ offset: -1 }));
 });
+
+test('assignment sends the stock revision without preview text or identity', () => {
+  const stock = { id, rev: 7, include_inactive: true, title: 'Private', icon: 'heart', owner: id };
+  const items = [{ visibility: 'hidden', stock }];
+  const cmd = rewardCommand('promise', task, { items }, request);
+  stock.rev++;
+  assert.deepEqual(cmd.p_data.items, [
+    { visibility: 'hidden', gift: id, rev: 7, include_inactive: true },
+  ]);
+  assert.equal(cmd.p_data.rev, task.rev);
+});
+
+test('reject ambiguous sources, invalid stock and implicit inactive selection', () => {
+  const stock = { id, rev: 1, include_inactive: false };
+  for (const fields of [
+    { stock, idea }, { stock, title: 'Override' }, { stock: { id, rev: 1 } },
+    { stock: { ...stock, rev: 0 } }, { stock: { ...stock, include_inactive: 'true' } },
+    { stock: { ...stock, id: 'bad' } },
+  ]) {
+    const items = [{ visibility: 'open', ...fields }];
+    assert.throws(() => rewardCommand('promise', task, { items }, request), TypeError);
+  }
+});

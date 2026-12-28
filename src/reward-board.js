@@ -1,3 +1,4 @@
+import { openGiftStock } from './gift-stock.js';
 import { iconSvg } from './icon-picker.js';
 import { createRewards } from './rewards.js';
 import { safe } from './ui.js';
@@ -30,7 +31,7 @@ function rewardRows(items) {
   return items
     .map(
       (c) =>
-        `<button type="button" class="rw-card" data-rw="open" data-id="${safe(c.id)}"><span class="rw-icon ${c.used ? 'rw-used' : ''}">${gift}</span><span><strong>${safe(c.promise?.title ?? 'Překvapení')}</strong><small>${rewardStatus(c)}</small></span><span aria-hidden="true">›</span></button>`,
+        `<button type="button" class="rw-card" data-rw="open" data-id="${safe(c.id)}"><span class="rw-icon ${c.used ? 'rw-used' : ''}">${iconSvg(c.promise?.icon) || gift}</span><span><strong>${safe(c.promise?.title ?? 'Překvapení')}</strong><small>${rewardStatus(c)}</small></span><span aria-hidden="true">›</span></button>`,
     )
     .join('');
 }
@@ -62,7 +63,7 @@ function createRewardBoard(auth, browser, onChange) {
     offset = 0,
     seq = 0,
     card,
-    idea,
+    stock,
     dirty = false,
     retry,
     choice;
@@ -71,7 +72,7 @@ function createRewardBoard(auth, browser, onChange) {
     dialog?.close();
     dialog?.remove();
     dialog = null;
-    card = idea = retry = choice = null;
+    card = stock = retry = choice = null;
     dirty = false;
   }
   function clear() {
@@ -148,16 +149,6 @@ function createRewardBoard(auth, browser, onChange) {
       if (!b) return;
       const { rw, id } = b.dataset;
       if (rw === 'close') return dismiss();
-      if (rw === 'pick') {
-        const current = dialog;
-        return browser.pick((row) => {
-          if (current === dialog) {
-            idea = row;
-            dirty = true;
-            preview();
-          }
-        });
-      }
       run(() => action(rw, id));
     };
     dialog.oninput = () => {
@@ -214,20 +205,21 @@ function createRewardBoard(auth, browser, onChange) {
    .map(([v, t]) => `<option value="${v}">${t}</option>`)
    .join('')}</select></label>
  <small>Otevřená ukáže obsah hned. U přiznaného překvapení je vidět jen příslib. Úplné překvapení se zobrazí až po splnění.</small>
- ${button('pick', 'Vybrat ze společného seznamu')}
- <div class="rw-idea"></div>
- <fieldset><label>Název nové odměny<input required name="title" maxlength="200" placeholder="Třeba večeře pro dva"></label>
- <label>Podrobnosti<textarea name="note" rows="3" maxlength="4000"></textarea></label></fieldset>
- <small>Uložený příslib už nepůjde změnit. Další odměny můžeš přidat později.</small>
- <button class="primary">Přislíbit odměnu</button></form>`,
+ <div class="rw-selection" role="status"></div>
+ ${button('stock', 'Vybrat ze zásoby')}
+ ${button('create', 'Vytvořit nový dárek')}
+ <small>Nový dárek zůstane v tvojí zásobě, i když přidělení zrušíš.</small>
+ <small>Uložený příslib už nepůjde změnit.</small>
+ <button class="primary" disabled>Přislíbit odměnu</button></form>`,
     );
   }
   function preview() {
-    const fields = find('fieldset');
-    fields.disabled = fields.hidden = !!idea;
-    find('.rw-idea').innerHTML = idea
-      ? `<div class="rw-box"><b>${safe(idea.title)}</b>${button('remove', 'Zadat vlastní odměnu')}</div>`
+    find('.rw-selection').innerHTML = stock
+      ? `<div class="rw-box"><span class="rw-icon">${iconSvg(stock.icon) || gift}</span>
+         <b>${safe(stock.title)}</b><small>Verze ${stock.rev}${stock.include_inactive ? ' · Neaktivní' : ''}</small>
+         ${button('remove', 'Zrušit výběr')}</div>`
       : '';
+    find('form button.primary').disabled = !stock;
   }
   async function description(body) {
     if (!body.profile)
@@ -239,6 +231,7 @@ function createRewardBoard(auth, browser, onChange) {
     const row = await api.get(id);
     if (current !== dialog) return;
     card = row;
+    find('.rw-line .rw-icon').innerHTML = iconSvg(row.promise?.icon) || gift;
     choice = null;
     dirty = false;
     const s = row.source;
@@ -355,7 +348,7 @@ function createRewardBoard(auth, browser, onChange) {
       result = await command();
     } catch (e) {
       if (current !== dialog) return;
-      if (!(e.status >= 400 && e.status < 500)) {
+      if (!(e.status >= 400 && e.status < 500) || e.status === 408) {
         retry = () => save(command);
         find('.rw-content').inert = true;
         throw { reason: 'Výsledek uložení není známý.' };
@@ -378,8 +371,8 @@ function createRewardBoard(auth, browser, onChange) {
   }
   function submit(fields) {
     if (!card) {
-      if (!idea && !fields.title.trim()) throw { reason: 'Vyplň název odměny.' };
-      const items = [{ ...fields, idea }];
+      if (!stock) throw { reason: 'Vyber dárek.' };
+      const items = [{ visibility: fields.visibility, stock }];
       return save(task.achievement ? task.promise(items) : api.prepare('promise', task, { items }));
     }
     if (fields.mode === 'existing') {
@@ -393,8 +386,17 @@ function createRewardBoard(auth, browser, onChange) {
     return save(api.prepare('report', card, { ...fields, signed: true }));
   }
   async function action(a, id) {
+    if (a === 'stock' || a === 'create') {
+      const current = dialog;
+      const selected = await openGiftStock(auth, browser, { pick: true, create: a === 'create' });
+      if (current !== dialog || !selected) return;
+      stock = selected;
+      dirty = true;
+      preview();
+      return;
+    }
     if (a === 'remove') {
-      idea = null;
+      stock = null;
       preview();
     }
     if (a === 'reload') return detail(card.id);
