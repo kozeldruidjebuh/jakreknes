@@ -119,6 +119,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
     try {
       editor = spec.mount({
         panels, body: saved?.body ?? initial, signal: ui.signal,
+        refresh: () => { if (ui.live() && !review.hidden) summarize(); },
         changed: markDirty, nested: (name, data) => open(name, null, data),
       });
     } catch (error) {
@@ -271,7 +272,8 @@ export function createWorkflows(auth, editors, hideSecrets) {
 
   function browse(onlyKind) {
     if (!store.active()) throw new Error('expired');
-    const ui = workflowModal(onlyKind === 'task' ? 'Koncepty úkolů' : onlyKind ? 'Koncepty dárků' : 'Moje koncepty', store);
+    const titles = { task: 'Koncepty úkolů', gift: 'Koncepty dárků', goals: 'Koncepty stromů a cílů' };
+    const ui = workflowModal(titles[onlyKind] || 'Moje koncepty', store);
     ui.content.className = 'wf-list';
     let last;
     const more = ui.button(ui.actions, 'Načíst další', load);
@@ -282,7 +284,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
         if (!ui.live()) return;
         last = rows.at(-1);
         more.hidden = rows.length < 30;
-        if (onlyKind) rows = rows.filter(row => row.kind === onlyKind);
+        if (onlyKind) rows = rows.filter(row => onlyKind === 'goals' ? definitions.has(row.kind) : row.kind === onlyKind);
       } while (!more.hidden && !rows.length);
       if (!ui.content.childElementCount && !rows.length) ui.status.textContent = 'Zatím nemáš žádné koncepty.';
       for (const row of rows) {

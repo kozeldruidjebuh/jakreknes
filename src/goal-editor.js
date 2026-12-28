@@ -1,16 +1,16 @@
 import { schemes } from './goals.js';
-import { iconField, iconLabel } from './icon-picker.js';
+import { iconLabel } from './icon-picker.js';
 import { safe, title } from './ui.js';
 
-const kinds = {
+export const kinds = {
   manual: 'Ruční potvrzení oběma',
   format: 'Typ nápadu',
   activity: 'Aktivita',
   idea: 'Společný nápad',
   task: 'Kategorie úkolu',
 };
-const gates = { all: 'Všechny předchozí cíle', any: 'Alespoň jeden z nich' };
-const paths = { main: 'Hlavní cesta', side: 'Vedlejší větev' };
+export const gates = { all: 'Všechny předchozí cíle', any: 'Alespoň jeden z nich' };
+export const paths = { main: 'Hlavní cesta', side: 'Vedlejší větev' };
 export const options = (entries, active) =>
   Object.entries(entries)
     .map(
@@ -18,9 +18,10 @@ export const options = (entries, active) =>
         `<option value="${safe(v)}" ${active === v ? 'selected' : ''}>${safe(label)}</option>`,
     )
     .join('');
-const select = (label, name, entries, active) =>
+export const select = (label, name, entries, active) =>
   `<label>${label}<select name="${name}" required>${options(entries, active)}</select></label>`;
-export const schemeChoice = select('Schéma stromu', 'scheme', { '': 'Vyber schéma', ...schemes }) +
+export const schemeChoice =
+  select('Schéma stromu', 'scheme', { '': 'Vyber schéma', ...schemes }) +
   '<p>Herní mapa vede po trase s odbočkami. RPG strom ukazuje větve cílů. Oba uvidíte stejné schéma a později ho nepůjde změnit.</p>';
 const action = (id, label) => `<button type="button" data-ge="${id}">${label}</button>`;
 
@@ -56,7 +57,7 @@ export function placement(nodes, parents, point) {
   throw new Error('No room');
 }
 
-export async function sources(rpc, kind, id) {
+export async function sources(rpc, kind, id, revisions = new Map()) {
   if (kind === 'manual') return {};
   if (kind === 'idea') {
     const result = {};
@@ -67,23 +68,30 @@ export async function sources(rpc, kind, id) {
         p_offset: offset,
         p_filters: { private: false },
       });
-      for (const row of rows) if (row.private === false) result[row.id] = row.title;
+      for (const row of rows)
+        if (row.private === false) {
+          result[row.id] = row.title;
+          revisions.set(row.id, row.rev);
+        }
       offset += rows.length;
       if (!rows.length || offset >= count) return result;
     }
   }
   if (kind === 'format') {
     const defs = await rpc('templates', { p_action: 'list', p_data: {} });
+    for (const d of defs)
+      if (!d.private) revisions.set(d.kind, Math.max(revisions.get(d.kind) || 0, d.version));
     return Object.fromEntries(defs.filter((d) => d.private === false).map((d) => [d.kind, d.name]));
   }
-  const { items } =
+  const { items, version } =
     kind === 'task'
       ? await rpc('tasks', { p_action: 'categories', p_data: {} })
       : await rpc('activities', {});
+  for (const c of items) revisions.set(c.id, kind === 'task' ? c.rev : version);
   return Object.fromEntries(items.filter((c) => c.active).map((c) => [c.id, c.name || c.label]));
 }
 
-export function editor(root, api, rpc, tree, nodes, reload, busy) {
+export function editor(root, api, rpc, tree, nodes, reload, busy, form) {
   const dlg = document.createElement('dialog');
   dlg.className = 'ge-dialog';
   dlg.setAttribute('aria-labelledby', 'ge-title');
@@ -159,141 +167,6 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
     }
     attempt();
   }
-  function create() {
-    modal(
-      'Nový strom',
-      `<label>Název stromu<input required maxlength="120" name="name" placeholder="Jak se bude strom jmenovat?"></label>${select('Pro koho', 'scope', { shared: 'Společný strom', personal: 'Můj osobní strom' })}<p>Strom uvidíte oba. U osobního stromu může druhý člen navrhovat cíle.</p>${schemeChoice}`,
-      'Vytvořit',
-      (d) => ['create', { name: d.get('name').trim(), scope: d.get('scope'), scheme: d.get('scheme') }],
-    );
-  }
-  function form(op, { node, parent, point } = {}) {
-    const add = op === 'add',
-      links = op === 'links',
-      body = node?.body,
-      rule = body?.rule || { kind: 'manual' };
-    const parents = new Set(node?.parents || []);
-    if (parent) parents.add(parent.id);
-    const side = node?.side || parent?.side;
-    const participants = tree.owner
-      ? { [tree.owner]: title(tree.owner) }
-      : { pair: 'Oba', daniel: 'Daniel', gabriela: 'Gabriela' };
-    const direct = add && tree.editable;
-    const label = links
-      ? 'Upravit návaznosti'
-      : add
-        ? direct
-          ? 'Přidat cíl'
-          : 'Navrhnout cíl'
-        : 'Upravit cíl';
-    const content = links
-      ? `<h3>${safe(body.title)}</h3>`
-      : `
- <label>Název cíle<input name="title" maxlength="120" required value="${safe(body?.title)}"></label>
- <div class="ge-row">${iconField(body?.icon, true)}
- ${add ? select('Větev', 'branch', paths, side ? 'side' : 'main') : ''}</div>
- ${select('Podmínka', 'kind', kinds, rule.kind)}
- <div class="ge-auto"><label>Zdroj<select required name="source"></select></label>
- <div class="ge-row"><label>Počet<input name="count" type="number" min="1" max="999999" required value="${rule.count || 1}"></label>
- ${select('Účastník', 'participant', participants, rule.participant)}</div>
- ${select('Započítat', 'history', { '': 'Vyber období', after: 'Od odemknutí cíle', all: 'Včetně potvrzené historie' }, rule.history === undefined ? '' : rule.history ? 'all' : 'after')}</div>
- <label>Popis podmínky<textarea maxlength="4000" rows="3" name="description">${safe(body?.description)}</textarea></label>`;
-    modal(
-      label,
-      content +
-        (op === 'edit'
-          ? ''
-          : `<div class="ge-parents"></div>${select('Pro odemknutí splnit', 'gate', gates, node?.gate)}`) +
-        (!direct ? '<p>Změna začne platit až po schválení druhým členem.</p>' : ''),
-      direct ? 'Přidat cíl' : 'Odeslat návrh',
-      (d) => {
-        const fields = { node };
-        if (!links) {
-          const kind = d.get('kind');
-          fields.body = {
-            title: d.get('title').trim(),
-            icon: d.get('icon'),
-            description: d.get('description').trim(),
-            rule:
-              kind === 'manual'
-                ? { kind }
-                : {
-                    kind,
-                    count: Number(d.get('count')),
-                    history: d.get('history') === 'all',
-                    participant: d.get('participant'),
-                    source: d.get('source'),
-                  },
-          };
-        }
-        if (op !== 'edit') {
-          fields.parents = d.getAll('parent');
-          fields.gate = fields.parents.length > 1 ? d.get('gate') : 'all';
-        }
-        if (add) {
-          fields.side = d.get('branch') === 'side';
-          fields.position = placement(nodes, fields.parents, point);
-        }
-        return [op, fields];
-      },
-    );
-    const field = (name) => q('[name="' + name + '"]');
-    if (!links) {
-      let generation = 0;
-      async function change() {
-        const key = ++generation,
-          kind = field('kind').value,
-          manual = kind === 'manual',
-          source = field('source');
-        q('.ge-auto').hidden = manual;
-        for (const el of q('.ge-auto').querySelectorAll('input,select')) el.disabled = manual;
-        field('description').required = manual;
-        if (manual) return;
-        source.innerHTML = '<option value="">Načítám…</option>';
-        try {
-          const choices = await sources(rpc, kind);
-          if (key !== generation) return;
-          source.innerHTML = options(
-            {
-              '': Object.keys(choices).length ? 'Vyber zdroj' : 'Žádný dostupný zdroj',
-              ...choices,
-            },
-            rule.kind === kind ? rule.source : '',
-          );
-        } catch {
-          if (key === generation) source.innerHTML = '<option value="">Zdroj nelze načíst</option>';
-        }
-      }
-      field('kind').onchange = change;
-      change();
-    }
-    if (op !== 'edit') {
-      const box = q('.ge-parents');
-      const gate = () =>
-        (field('gate').parentElement.hidden = box.querySelectorAll(':checked').length < 2);
-      function update() {
-        const list = allowedParents(nodes, node, add ? field('branch').value === 'side' : side);
-        box.innerHTML = list.length
-          ? '<strong>Předchozí cíle</strong><small>Bez výběru se cíl odemkne hned.</small><div>' +
-            list
-              .map(
-                (n) =>
-                  `<label><input type="checkbox" name="parent" value="${safe(n.id)}" ${parents.has(n.id) ? 'checked' : ''}>${safe(n.body.title)}${n.side ? ' · vedlejší' : ''}</label>`,
-              )
-              .join('') +
-            '</div>'
-          : '';
-        gate();
-      }
-      box.onchange = (e) => {
-        if (e.target.checked) parents.add(e.target.value);
-        else parents.delete(e.target.value);
-        gate();
-      };
-      if (add) field('branch').onchange = update;
-      update();
-    }
-  }
   function proposals() {
     modal(
       'Návrhy ke stromu',
@@ -357,10 +230,14 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
   for (const b of root.querySelectorAll('[data-ge]'))
     b.onclick = () => {
       if (busy()) return;
-      if (b.dataset.ge === 'create') create();
+      if (['create', 'drafts', 'starter'].includes(b.dataset.ge)) form(b.dataset.ge);
       else if (b.dataset.ge === 'scheme')
-        modal('Schéma pro oba', `<strong>${safe(tree.name)}</strong>${schemeChoice}`,
-          'Nastavit natrvalo', (d) => ['scheme', { scheme: d.get('scheme') }]);
+        modal(
+          'Schéma pro oba',
+          `<strong>${safe(tree.name)}</strong>${schemeChoice}`,
+          'Nastavit natrvalo',
+          (d) => ['scheme', { scheme: d.get('scheme') }],
+        );
       else if (b.dataset.ge === 'proposals') proposals();
       else form('add');
     };

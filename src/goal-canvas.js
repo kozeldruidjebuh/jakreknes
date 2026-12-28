@@ -1,6 +1,7 @@
 import { arrow, mapSummary, route, scenery, stop } from './goal-map.js';
 import { iconSvg } from './icon-picker.js';
-import { starters, play } from './goal-play.js';
+import { goalWorkflow } from './goal-workflow.js';
+import { play } from './goal-play.js';
 import { createRewardBoard } from './reward-board.js';
 import { editor, allowedParents } from './goal-editor.js';
 import { $, safe, title, showPage } from './ui.js';
@@ -143,8 +144,13 @@ function createGoalCanvas(auth, notify, browser) {
     try {
       const { items } = await api.list();
       if (token !== serial || root.hidden) return;
-      const attach = (tree, nodes) =>
-        editor(
+      let launching = false;
+      const attach = (tree, nodes) => {
+        (root.querySelector('.ge-tools') || root.querySelector('.gc-empty')).insertAdjacentHTML(
+          'beforeend',
+          '<button data-ge="starter" data-starter>Ze šablony</button><button data-ge="drafts">Koncepty</button>',
+        );
+        return editor(
           root,
           api,
           auth.rpc,
@@ -160,11 +166,39 @@ function createGoalCanvas(auth, notify, browser) {
               );
           },
           () => saving || token !== serial,
+          async (op, initial) => {
+            const active = () => token === serial && !root.hidden;
+            if (launching || saving || !active()) return;
+            launching = true;
+            root.querySelector('.gw-error')?.remove();
+            try {
+              const result = await goalWorkflow(
+                auth,
+                browser,
+                api,
+                tree,
+                nodes,
+                op,
+                initial,
+                active,
+              );
+              if (result && active())
+                open(result.tree, result.node, result.message, result.editing);
+            } catch {
+              if (active())
+                root.insertAdjacentHTML(
+                  'afterbegin',
+                  '<p class="gw-error" role="alert">Editor se nepodařilo otevřít. Zkus to znovu.</p>',
+                );
+            } finally {
+              launching = false;
+            }
+          },
         );
+      };
       if (!items.length) {
         root.innerHTML = `<section class="gc-empty">${iconSvg('star')}<h2>Zatím tu nejsou žádné stromy</h2><p>Tady uvidíš společné i osobní cíle a jejich postup.</p><button class="primary" data-ge="create">Vytvořit strom</button></section>`;
         attach(null, []);
-        starters(root, auth, open);
         return;
       }
       selected = items.find((t) => t.id === preferred)?.id || items[0].id;
@@ -215,7 +249,6 @@ function createGoalCanvas(auth, notify, browser) {
  }`;
       $('gc-tree').onchange = (e) => open(e.target.value);
       const edit = attach(graph, nodes);
-      starters(root, auth, open);
       if (nodes.length) dispose = scene(graph, nodes, token, edit, focus, editing);
       if (focus && !editing && nodes.length && matchMedia('(max-width: 1000px)').matches)
         root.querySelector('.gc-detail').scrollIntoView({ block: 'start' });
