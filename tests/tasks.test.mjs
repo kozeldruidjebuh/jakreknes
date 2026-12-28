@@ -13,6 +13,7 @@ const row = {
 };
 test('Reakce na návrh se odlišuje od potvrzení platného zadání', () => {
   assert.equal(taskCommand('approve', row, {}, request).p_data.version, 7);
+  assert.equal(taskCommand('cancel', row, {}, request).p_data.version, 2);
   assert.deepEqual(taskCommand('confirm', row, { version: 7, actor: 'other' }, request).p_data, {
     id,
     rev: 8,

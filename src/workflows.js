@@ -39,7 +39,8 @@ export function workflowModal(title, store, host) {
   }
   opened.add(close);
   const cancel = element(head, 'button', 'Zavřít');
-  cancel.onclick = () => close();
+  let canDismiss = () => true;
+  cancel.onclick = () => { if (canDismiss()) close(); };
   if (host) head.remove();
   const content = element(dialog, 'div');
   const alert = element(dialog, 'p');
@@ -50,7 +51,7 @@ export function workflowModal(title, store, host) {
   let busy = false;
   dialog.oncancel = (e) => {
     e.preventDefault();
-    if (!busy) close();
+    if (!busy && canDismiss()) close();
   };
   async function run(fn) {
     if (busy || !live()) return;
@@ -78,7 +79,7 @@ export function workflowModal(title, store, host) {
     return b;
   }
   return { dialog, heading, content, status, alert, actions, result, close, live, run, button,
-    signal: controller.signal };
+    beforeDismiss(fn) { canDismiss = fn; }, signal: controller.signal };
 }
 
 // Create per authenticated session. Editors own their domain validation and submission.
@@ -106,7 +107,11 @@ export function createWorkflows(auth, editors, hideSecrets) {
     let step = Math.min(saved?.body.step ?? 0, last);
     let version = saved ?? { id: crypto.randomUUID(), kind, rev: 0 };
     let editor, dirty = !saved, pending, receipt;
+    let edited = false;
+    if (spec.confirmDiscard) ui.beforeDismiss(() =>
+      !edited || !!pending || confirm('Zahodit neuložené změny zadání?'));
     const markDirty = () => {
+      edited = true;
       dirty = true;
       ui.status.textContent = '';
       if (!mobile.matches || step === last) summarize();
@@ -168,7 +173,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
       try {
         version = await store.save(version, step, editor.read());
         if (!ui.live()) return;
-        dirty = false;
+        dirty = edited = false;
         issuesBox.hidden = true;
         fork.hidden = true;
         ui.status.textContent = 'Koncept uložen · verze ' + version.rev;
@@ -266,7 +271,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
 
   function browse(onlyKind) {
     if (!store.active()) throw new Error('expired');
-    const ui = workflowModal(onlyKind ? 'Koncepty dárků' : 'Moje koncepty', store);
+    const ui = workflowModal(onlyKind === 'task' ? 'Koncepty úkolů' : onlyKind ? 'Koncepty dárků' : 'Moje koncepty', store);
     ui.content.className = 'wf-list';
     let last;
     const more = ui.button(ui.actions, 'Načíst další', load);
@@ -283,7 +288,7 @@ export function createWorkflows(auth, editors, hideSecrets) {
       for (const row of rows) {
         const spec = definitions.get(row.kind);
         const date = new Date(row.updated_at).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague' });
-        const label = (spec?.title ?? 'Nedostupný editor') + ' · ' + date + ' · v' + row.rev;
+        const label = (spec?.draftLabel ?? spec?.title ?? 'Nedostupný editor') + ' · ' + date + ' · v' + row.rev;
         ui.button(ui.content, label, async () => {
           hideSecrets();
           const saved = await store.get(row.id);

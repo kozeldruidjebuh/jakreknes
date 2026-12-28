@@ -1,3 +1,4 @@
+import { taskDraft, taskWorkflow } from './task-workflow.js';
 import { iconSvg } from './icon-picker.js';
 import { showPage, $, safe, title } from './ui.js';
 import { createRewardBoard } from './reward-board.js';
@@ -82,7 +83,7 @@ function listPage({ items, more }, cats, f) {
   const filtered = f.category || f.side || f.query || f.state;
   const select = (name, label, opts) =>
     `<select name="${name}" aria-label="${label}"><option value="">${label}</option>${opts}</select>`;
-  return `<div class="tb-row"><h2>Moje úkoly</h2>${btn('new', '+ Nový úkol', 'primary')}</div>
+  return `<div class="tb-row"><h2>Moje úkoly</h2>${btn('drafts', 'Koncepty')}${btn('new', '+ Nový úkol', 'primary')}</div>
 ${tabs(f.waiting ? 'waiting' : f.state === 'completed' ? 'done' : !f.state ? 'all' : '')}
  <div class="tb-row"><details ${filtered ? 'open' : ''}><summary>Filtry a hledání</summary>
  <form data-form="filters" class="tb-tools">
@@ -164,27 +165,13 @@ function categoryPage(cats) {
  <button class="${c ? '' : 'primary'}">${c ? 'Uložit' : 'Přidat'}</button>${c ? `<button name="toggle">${c.active ? 'Archivovat' : 'Obnovit'}</button>` : ''}</form>`;
   return `${btn('back', '← Přehled úkolů', 'tb-link')}<section><h2>Kategorie</h2><p>Kategorie jsou společné. Původní zadání si zachovají svůj název kategorie i po přejmenování nebo archivaci.</p>${row()}${cats.map(row).join('')}</section>`;
 }
-function editor(op, t, cats, role) {
-  const v = t?.pending || t?.current;
-  const active = cats.filter((c) => c.active);
-  const proposal = op === 'offer' || op === 'change';
-  return `${btn(t ? 'detail' : 'back', '← Zpět', 'tb-link', t?.id)}
- <section><h2>${op === 'change' && t.pending ? 'Nahradit návrh' : labels[op]}</h2>
- <p>${t ? `Platná verze ${t.current.version} · ${safe(t.current.description)}` : `Příjemce · ${role === 'Daniel' ? 'Gabriela' : 'Daniel'}`}</p>
- ${
-   proposal && !active.length
-     ? `<p>Nejdřív přidej nebo obnov kategorii.</p>${btn('categories', 'Kategorie')}`
-     : `<form data-form="${op}">${
-         proposal
-           ? `
- <label>Kategorie<select required name="category"><option value="">Vyber kategorii</option>${categoryOptions(active, v?.category ?? (active.length === 1 ? active[0].id : ''))}</select></label>
- <label>Popis úkolu<textarea required name="description" rows="4" maxlength="4000">${safe(v?.description)}</textarea></label>
- <label>Podmínky splnění<textarea name="conditions" rows="3" maxlength="4000">${safe(v?.conditions)}</textarea></label>
- ${t ? '<p>Do přijetí změny zůstává v platnosti původní verze.</p>' : ''}`
-           : `<label>Poznámka (nepovinná)<textarea name="note" rows="4" maxlength="2000"></textarea></label>`
-       }
- <button class="primary">${labels[op]}</button></form>`
- }</section>`;
+function editor(op, t) {
+  return `${btn('detail', '← Zpět', 'tb-link', t.id)}
+ <section><h2>${labels[op]}</h2>
+ <p>Platná verze ${t.current.version} · ${safe(t.current.description)}</p>
+ <form data-form="${op}">
+ <label>Poznámka (nepovinná)<textarea name="note" rows="4" maxlength="2000"></textarea></label>
+ <button class="primary">${labels[op]}</button></form></section>`;
 }
 function createTaskBoard(auth, onChange, browser) {
   const api = createTasks(auth.rpc),
@@ -258,6 +245,19 @@ function createTaskBoard(auth, onChange, browser) {
       );
     }
   }
+  async function proposal(action) {
+    const key = serial;
+    const target = action === 'change' ? task : null;
+    if (action !== 'drafts' && !cats.some((c) => c.active))
+      return message('Nejdřív přidej nebo obnov kategorii.', btn('categories', 'Kategorie'));
+    const flow = taskWorkflow(auth, api, browser, cats, target);
+    const id = await (action === 'drafts'
+      ? flow.browse('task')
+      : flow.start('task', taskDraft(target, cats)));
+    if (!id || key !== serial) return;
+    onChange();
+    await load(id, 'detail');
+  }
   function canOpen() {
     return (
       !root.inert &&
@@ -326,7 +326,6 @@ function createTaskBoard(auth, onChange, browser) {
     const item = category ? cats.find((c) => c.id === form.dataset.id) : task;
     if (item && category)
       fields.active = e.submitter?.name === 'toggle' ? !item.active : item.active;
-    if (fields.category) fields.category = cats.find((c) => c.id === fields.category);
     return send(api.prepare(op, item, fields), category);
   };
   root.onclick = (e) => {
@@ -352,9 +351,10 @@ function createTaskBoard(auth, onChange, browser) {
         filters = a === 'waiting' ? { waiting: true } : a === 'done' ? { state: 'completed' } : {};
       return load();
     }
-    if (a === 'new') return paint(editor('offer', null, cats, auth.role));
+    if (a === 'new' || a === 'drafts') return proposal(a);
     if (!task?.actions.includes(a)) return;
-    if (['change', 'report', 'return'].includes(a)) return paint(editor(a, task, cats, auth.role));
+    if (a === 'change') return proposal(a);
+    if (['report', 'return'].includes(a)) return paint(editor(a, task));
     const prompts = {
       cancel: 'Zrušit úkol okamžitě? Druhá strana dostane oznámení.',
       decline: 'Odmítnout tento úkol?',

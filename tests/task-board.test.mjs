@@ -42,3 +42,33 @@ test('a rejected or withdrawn change refers to the previous proposal', () => {
     assert.match(html, /tb-event"><b>[^<]+ · v3<\/b><small>Sam/);
   }
 });
+
+import { taskDraft, parseTaskDraft } from '../src/task-workflow.js';
+test('change draft keeps pending text and references, never the task history', () => {
+  const cat = { id: 'cat', rev: 4, active: true, name: 'Soukromá kategorie' };
+  const data = taskDraft(
+    {
+      ...item,
+      id: 't',
+      rev: 9,
+      pending: { ...item.pending, category: 'cat', description: 'Verze 2' },
+    },
+    [cat],
+  );
+  assert.deepEqual(data.fields, { mode: 'change', description: 'Verze 2', conditions: '<script>' });
+  assert.deepEqual(parseTaskDraft(data), {
+    task: { type: 'task', id: 't', rev: 9 },
+    category: { type: 'category', id: 'cat', rev: 4 },
+  });
+  assert.throws(() => parseTaskDraft({ ...data, refs: [] }), /invalid_draft/);
+  assert.throws(
+    () => parseTaskDraft({ ...data, refs: [...data.refs, data.refs[1]] }),
+    /invalid_draft/,
+  );
+});
+test('new task selects only a single active category', () => {
+  const cat = { id: 'cat', active: true, rev: 1 };
+  assert.equal(parseTaskDraft(taskDraft(null, [cat])).category.id, 'cat');
+  assert.equal(taskDraft(null, [cat, { ...cat, id: 'other' }]).refs.length, 0);
+  assert.equal(taskDraft(null, [{ ...cat, active: false }]).refs.length, 0);
+});

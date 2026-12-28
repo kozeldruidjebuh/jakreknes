@@ -229,3 +229,45 @@ body.checking #taskBoard {
 #taskBoard .tb-row .primary {
   padding-inline: 12px;
 }
+
+.workflow .tb-step label {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: auto;
+  border-radius: 0;
+  display: block;
+  margin-block: 10px;
+  font-weight: 700;
+}
+.workflow .tb-step :is(textarea, select) {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.workflow .tb-step p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workflow .tb-step ~ .wf-review {
+  overflow-wrap: anywhere;
+}
+.workflow .tb-step label:focus-within {
+  outline: none;
+}
+.workflow .tb-step input[type='checkbox'] {
+  position: static;
+  opacity: 1;
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+}
+.workflow .tb-step textarea {
+  font-family: inherit;
+}
+.workflow:has(.tb-step) button.wf-primary:hover:enabled {
+  background: var(--accent);
+  color: var(--on);
+}
