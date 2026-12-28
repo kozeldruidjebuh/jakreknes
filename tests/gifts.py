@@ -71,9 +71,7 @@ def scenario(browser, width, backend=None):
     page.click('#submit')
     page.fill('#pin','12345678')
     page.click('#submit')
-    page.click('#showTasks')
-    page.click('[data-action=earned]')
-    page.click('[data-action=stock]')
+    page.click('#showGifts')
     loc=page.locator
     root=loc('.gift-stock')
     editor=loc('.gift-editor')
@@ -140,11 +138,11 @@ def scenario(browser, width, backend=None):
     click(root,'Hledat')
     expect(root.locator('article')).to_have_count(1)
     expect(root).to_contain_text('1–1 z 1')
-    click(root,'Zavřít')
-    page.click('[data-action=stock]')
+    page.click('#showCal')
+    page.click('#showGifts')
     expect(root.locator('select')).to_have_value('active')
     expect(root.locator('article')).to_have_count(2)
-    click(root,'Zavřít')
+    page.click('#showCal')
     if not backend:
         for i in range(21):
             stock[uid(90+i)]=dict(id=uid(90+i),title=f'Dárek {i}',icon='gift',active=True,rev=1)

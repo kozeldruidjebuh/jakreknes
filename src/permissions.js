@@ -117,6 +117,7 @@ export function setupPermissions(auth, refresh) {
     if (e.target.dataset.op) send(e.target.dataset.op);
   };
   $('permissions').onclick = () => {
+    $('preferences').close();
     dialog.showModal();
     send('read');
   };

@@ -80,7 +80,7 @@ function element(tag, text, cls = '') {
   return node;
 }
 
-export function setupBell(auth, plans, calendar, tasks, getGoals) {
+export function setupBell(auth, plans, calendar, tasks, getGoals, openReward) {
   const api = createInbox(auth.rpc),
     dialog = $('alerts'),
     body = $('alertBody'),
@@ -275,7 +275,7 @@ export function setupBell(auth, plans, calendar, tasks, getGoals) {
     }
     if (group === 'reward') {
       dialog.close();
-      await tasks.reward(row.object_id);
+      await openReward(row.object_id);
       return;
     }
     if (group === 'task') {

@@ -13,11 +13,13 @@ export function showPage(tab) {
     showCal: ['Kalendář', document.querySelector('main')],
     showPlans: ['Nápady', $('board')],
     showTasks: ['Úkoly', $('taskBoard')],
+    showGifts: ['Dárky', $('giftBoard')],
     showGoals: ['Úspěchy', $('goalBoard')],
   };
   for (const [id, [name, pane]] of Object.entries(pages)) {
     const active = id === tab;
     if (id === 'showPlans' && !active && !pane.hidden) pane.dispatchEvent(new Event('leaveplans'));
+    if (id === 'showGifts' && !active && !pane.hidden) pane.dispatchEvent(new Event('leavegifts'));
     pane.hidden = !active;
     $(id).classList.toggle('chosen', active);
     if (active) {

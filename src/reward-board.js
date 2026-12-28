@@ -90,16 +90,13 @@ function createRewardBoard(auth, browser, onChange) {
       : task?.mine && ['accepted', 'offered', 'reported'].includes(task.state);
     try {
       const { items, more } = await api.list(
-        task
-          ? { target: task.id, origin: task.achievement ? 'achievement' : 'task', offset }
-          : { earned: true, offset },
+        { target: task.id, origin: task.achievement ? 'achievement' : 'task', offset },
       );
       if (token !== seq || !panel.isConnected) return;
-      panel.hidden = !!task && !add && !items.length && !offset;
+      panel.hidden = !add && !items.length && !offset;
       panel.innerHTML = panel.hidden
         ? ''
-        : `<div class="rw-line"><h3>${task ? 'Odměny' : 'Získané odměny'}</h3>${add ? button('add', '+ Přidat odměnu') : ''}</div>
- ${!task && !items.length && !offset ? '<p>Tady najdeš odměny po potvrzeném splnění.</p>' : ''}
+        : `<div class="rw-line"><h3>Odměny</h3>${add ? button('add', '+ Přidat odměnu') : ''}</div>
  <div class="rw-list">${rewardRows(items)}</div><div class="rw-line">${offset ? button('prev', '← Zpět') : ''}${more ? button('next', 'Další →') : ''}</div>`;
     } catch (e) {
       if (token !== seq) return;
@@ -111,11 +108,9 @@ function createRewardBoard(auth, browser, onChange) {
     task = item;
     panel = document.createElement('section');
     panel.className = 'rw-panel';
-    panel.hidden = !!item;
-    if (!item) panel.innerHTML = '<p role="status">Načítám odměny…</p>';
+    panel.hidden = true;
     if (item?.achievement) root.append(panel);
-    else if (item) root.querySelector('.tb-columns>div>section').after(panel);
-    else root.querySelector('.tb-tabs').after(panel);
+    else root.querySelector('.tb-columns>div>section').after(panel);
     panel.onclick = (e) => {
       const b = e.target.closest('[data-rw]');
       if (!b) return;
