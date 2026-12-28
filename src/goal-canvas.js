@@ -3,7 +3,7 @@ import { starters, play } from './goal-play.js';
 import { createRewardBoard } from './reward-board.js';
 import { editor, allowedParents } from './goal-editor.js';
 import { $, safe, title, showPage } from './ui.js';
-import { createGoals } from './goals.js';
+import { createGoals, schemes } from './goals.js';
 import { createProgress } from './progress.js';
 export { createGoalCanvas, project, unproject, fit, zoomAt, combine, edge, card };
 
@@ -174,11 +174,15 @@ function createGoalCanvas(auth, notify, browser) {
       }
       if (!nodes) throw { reason: 'Strom se mezitím změnil. Načti ho znovu.' };
       notify();
+      const unassigned = graph.scheme === null;
+      if (unassigned && (nodes.length || graph.pending.length))
+        throw { reason: 'Strom se změnil. Před volbou schématu je nutná kontrola.' };
       root.innerHTML = `<div class="gc-bar"><select id="gc-tree" aria-label="Strom úspěchů">${items.map((t) => `<option value="${safe(t.id)}" ${t.id === selected ? 'selected' : ''}>${safe(t.name)} · ${t.owner ? safe(title(t.owner)) : 'Společný'}</option>`).join('')}</select>
  ${nodes.length ? `<div class="gc-mode"><button aria-pressed="true" data-mode="view">Prohlížet</button><button aria-pressed="false" data-mode="move">${graph.editable ? 'Upravit' : 'Navrhovat'}</button></div>` : ''}</div>
+ ${Object.hasOwn(schemes, graph.scheme) ? `<p class="gc-scheme">${schemes[graph.scheme]} · společné schéma</p>` : ''}
  <div class="ge-tools"><button data-ge="create">＋ Nový strom</button>
  ${graph.pending.length ? `<button data-ge="proposals">Návrhy (${graph.pending.length})</button>` : ''}
- <button data-ge="add" ${nodes.length ? 'hidden' : ''}>${graph.editable ? '＋ Přidat cíl' : '＋ Navrhnout cíl'}</button></div>
+ <button data-ge="add" ${nodes.length || unassigned ? 'hidden' : ''}>${graph.editable ? '＋ Přidat cíl' : '＋ Navrhnout cíl'}</button></div>
  ${notice ? `<p role="status" class="ge-notice">${safe(notice)}</p>` : ''}
  ${
    nodes.length
@@ -197,7 +201,10 @@ function createGoalCanvas(auth, notify, browser) {
    .join('')}<output aria-label="Zvětšení"></output></div></div>
  <aside class="gc-detail" aria-label="Detail cíle"></aside></div>
  <p id="gc-help"></p>`
-     : '<section class="gc-empty">V tomto stromu zatím nejsou žádné cíle.</section>'
+     : unassigned
+       ? `<section class="gc-empty"><h2>${safe(graph.name)}</h2>
+          ${graph.editable ? '<p>Než přidáš první cíl, vyber pro oba pevné schéma.</p><button class="primary" data-ge="scheme">Vybrat schéma</button>' : '<p>Schéma vybere vlastník stromu.</p>'}</section>`
+       : '<section class="gc-empty">V tomto stromu zatím nejsou žádné cíle.</section>'
  }`;
       $('gc-tree').onchange = (e) => open(e.target.value);
       const edit = attach(graph, nodes);

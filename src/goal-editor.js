@@ -1,3 +1,4 @@
+import { schemes } from './goals.js';
 import { iconField, iconLabel } from './icon-picker.js';
 import { safe, title } from './ui.js';
 
@@ -19,6 +20,8 @@ export const options = (entries, active) =>
     .join('');
 const select = (label, name, entries, active) =>
   `<label>${label}<select name="${name}" required>${options(entries, active)}</select></label>`;
+export const schemeChoice = select('Schéma stromu', 'scheme', { '': 'Vyber schéma', ...schemes }) +
+  '<p>Herní mapa vede po trase s odbočkami. RPG strom ukazuje větve cílů. Oba uvidíte stejné schéma a později ho nepůjde změnit.</p>';
 const action = (id, label) => `<button type="button" data-ge="${id}">${label}</button>`;
 
 export function allowedParents(nodes, node, side) {
@@ -159,9 +162,9 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
   function create() {
     modal(
       'Nový strom',
-      `<label>Název stromu<input required maxlength="120" name="name" placeholder="Jak se bude strom jmenovat?"></label>${select('Pro koho', 'scope', { shared: 'Společný strom', personal: 'Můj osobní strom' })}<p>Oba stromy uvidíte společně. Do osobního stromu ti může partner navrhovat cíle.</p>`,
+      `<label>Název stromu<input required maxlength="120" name="name" placeholder="Jak se bude strom jmenovat?"></label>${select('Pro koho', 'scope', { shared: 'Společný strom', personal: 'Můj osobní strom' })}<p>Strom uvidíte oba. U osobního stromu může druhý člen navrhovat cíle.</p>${schemeChoice}`,
       'Vytvořit',
-      (d) => ['create', { name: d.get('name').trim(), scope: d.get('scope') }],
+      (d) => ['create', { name: d.get('name').trim(), scope: d.get('scope'), scheme: d.get('scheme') }],
     );
   }
   function form(op, { node, parent, point } = {}) {
@@ -355,6 +358,9 @@ export function editor(root, api, rpc, tree, nodes, reload, busy) {
     b.onclick = () => {
       if (busy()) return;
       if (b.dataset.ge === 'create') create();
+      else if (b.dataset.ge === 'scheme')
+        modal('Schéma pro oba', `<strong>${safe(tree.name)}</strong>${schemeChoice}`,
+          'Nastavit natrvalo', (d) => ['scheme', { scheme: d.get('scheme') }]);
       else if (b.dataset.ge === 'proposals') proposals();
       else form('add');
     };
