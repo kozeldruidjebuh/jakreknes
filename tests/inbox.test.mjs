@@ -34,3 +34,18 @@ test('missing IDs cannot become bulk actions, failures never look empty', async 
   const bad = createInbox(async () => ({ unread: 0, items: [{ ...row, reaction: 'answered' }] }));
   await assert.rejects(bad.list(), TypeError);
 });
+
+test('series collision events can share a page with existing events and remain undecided', async () => {
+  const events = ['pending', 'accepted', 'declined', 'withdrawn'].map((state, index) => ({
+    ...row, kind: 'series_collision.' + state, reaction: index ? 'none' : 'pending',
+  }));
+  const inbox = createInbox(async (_, { p_action }) => ({
+    unread: 1, items: p_action === 'page' ? [row, ...events] : [events[0]],
+  }));
+  assert.deepEqual((await inbox.page()).items, [row, ...events]);
+  assert.equal((await inbox.markRead(id)).items[0].reaction, 'pending');
+  for (const kind of ['_bad.type', 'series__collision.pending', 'series_collision.', 'a.<b>']) {
+    const bad = createInbox(async () => ({ unread: 1, items: [{ ...row, kind }] }));
+    await assert.rejects(bad.page(), TypeError);
+  }
+});
