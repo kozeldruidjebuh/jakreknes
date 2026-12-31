@@ -12,19 +12,23 @@
   unicode-range: U+0100-024F;
 }
 body {
-  --bg: #f8f8fc;
+  --bg: #faf5ef;
   --paper: #fff;
-  --ink: #252443;
-  --muted: #606078;
-  --line: #e4e4ef;
-  --border: #cecede;
-  --accent: #5944b7;
-  --soft: #eeeaff;
-  --weekend: #fbfaff;
+  --ink: #392f46;
+  --muted: #685769;
+  --line: #ebdfe3;
+  --border: #d3c1ca;
+  --accent: #78446a;
+  --soft: #f6e5ed;
+  --weekend: #fdf7fa;
   --on: #fff;
   --warning: #963828;
   --green: #16634b;
   --mint: #ddf4ea;
+  --panel-radius: 22px;
+  --control-radius: 14px;
+  --panel-padding: clamp(16px, 2vw, 26px);
+  --panel-shadow: 0 6px 24px #44253709;
   --rail: 215px;
   --gutter: clamp(20px, 3vw, 60px);
   font:
@@ -34,30 +38,31 @@ body {
   overflow-wrap: anywhere;
 }
 body[data-theme='nature'] {
-  --bg: #f6f5eb;
-  --paper: #fffef8;
-  --line: #e1e3d4;
-  --ink: #233d32;
-  --muted: #506457;
-  --accent: #316349;
-  --soft: #deeddc;
-  --weekend: #faf9ef;
-  --border: #bccaba;
+  --bg: #edf2e8;
+  --paper: #fffffa;
+  --line: #d9e5d9;
+  --ink: #193f38;
+  --muted: #48635b;
+  --accent: #236459;
+  --soft: #daede1;
+  --weekend: #f5f9f2;
+  --border: #b1c8bd;
   --green: #145e59;
   --mint: #d4efeb;
 }
 body[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #181821;
-  --ink: #f3f1ff;
-  --paper: #22232f;
-  --muted: #c0bfd3;
-  --line: #404153;
-  --accent: #c6bbff;
-  --soft: #413761;
-  --weekend: #282837;
-  --border: #60617a;
-  --on: #211c34;
+  --panel-shadow: 0 8px 26px #09091630;
+  --bg: #191c30;
+  --ink: #faf1ff;
+  --paper: #292c43;
+  --muted: #cec9df;
+  --line: #45485f;
+  --accent: #f4c1df;
+  --soft: #473652;
+  --weekend: #30334b;
+  --border: #71768e;
+  --on: #311e35;
   --warning: #ffae9b;
   --green: #99e5c7;
   --mint: #18493b;
@@ -85,14 +90,23 @@ button,
 input,
 select,
 textarea {
-  border-radius: 11px;
+  border-radius: var(--control-radius);
   background: var(--paper);
   color: var(--ink);
   max-width: 100%;
 }
 button {
   font-weight: 700;
-  min-height: 40px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+button:disabled {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: background-color 140ms, border-color 140ms;
+  }
 }
 button.primary,
 button.primary:hover:enabled {
@@ -104,8 +118,19 @@ button.primary:hover:enabled {
 }
 section,
 dialog {
-  border-radius: 20px;
-  padding: clamp(16px, 1.7vw, 25px);
+  border-radius: var(--panel-radius);
+  padding: var(--panel-padding);
+  box-shadow: var(--panel-shadow);
+}
+dialog::backdrop {
+  background: #21183055;
+}
+#login {
+  background: linear-gradient(var(--soft), var(--paper) 125px);
+}
+#hint {
+  color: var(--muted);
+  margin: 6px 0 12px;
 }
 dialog {
   max-height: 88dvh;
@@ -127,9 +152,20 @@ header {
   justify-content: flex-start;
   gap: 10px;
 }
+header h1,
+#prompt,
+#month,
+#detail h2 {
+  font: bold clamp(24px, 2.4vw, 34px)/1.2 Georgia, serif;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+#month,
+#detail h2 {
+  font-size: clamp(21px, 1.8vw, 26px);
+}
 header h1 {
-  font-size: 30px;
-  letter-spacing: -1.3px;
+  min-width: 0;
   margin-right: auto;
 }
 header button,
@@ -139,9 +175,9 @@ main nav button,
   display: inline-grid;
   place-items: center;
   padding: 0;
-  width: 41px;
-  height: 41px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--control-radius);
   flex-shrink: 0;
   color: var(--ink);
   border-color: var(--line);
@@ -252,7 +288,7 @@ button svg {
 main {
   padding: 26px 0;
   grid-template-columns: minmax(0, 1fr) minmax(330px, 31%);
-  gap: 22px;
+  gap: clamp(18px, 2vw, 28px);
 }
 #board {
   grid-template-columns: minmax(240px, 30%) minmax(0, 1fr);
@@ -306,10 +342,10 @@ main nav div {
   overflow: hidden;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 19px;
+  border-radius: var(--panel-radius);
   gap: 0;
   margin: 20px 0 12px;
-  box-shadow: 0 5px 22px #29204e06;
+  box-shadow: var(--panel-shadow);
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .days > span {
@@ -422,7 +458,7 @@ main nav div {
   margin: -21px -21px 20px;
   aspect-ratio: 9/4;
   background: center/cover url(./lake.svg);
-  border-radius: 19px 19px 0 0;
+  border-radius: calc(var(--panel-radius) - 1px) calc(var(--panel-radius) - 1px) 0 0;
 }
 [data-theme='nature'] #detail:before {
   filter: hue-rotate(245deg) saturate(0.62);
@@ -515,19 +551,24 @@ main nav div {
   #tabs {
     inset: auto 0 0;
     width: 100%;
-    flex-direction: row;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     border: 0;
     border-top: 1px solid var(--line);
     padding: 6px 5px calc(7px + env(safe-area-inset-bottom));
     gap: 0;
   }
+  #tabs button:focus-visible {
+    outline-offset: -3px;
+  }
   #tabs button {
-    flex: 1;
+    min-width: 0;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
     padding: 6px 0;
-    font-size: 12px;
+    font-size: clamp(11px, 3.2vw, 12px);
   }
   #tabs .brand,
   #tabs .quickThemes {
@@ -1091,7 +1132,7 @@ body.checking #activities {
 #detail {
   scroll-margin-top: 10px;
 }
-#detail:focus {
+#detail:focus:not(:focus-visible) {
   outline: none;
 }
 .mini-month .days .num {

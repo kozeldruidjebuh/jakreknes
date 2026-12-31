@@ -10,7 +10,7 @@ SITE = "https://calendar.invalid/"
 DAY = "2030-01-15"
 SLOT = dict(id="slot", starts_at=DAY+"T11:00:00Z", ends_at=DAY+"T13:00:00Z",
             booked=False, allowed_activities=["Film"])
-EVENT = dict(id="event", list_id="list", title="Výstava", state="scheduled",
+EVENT = dict(id="event", list_id="list", title="Výstava současného umění v zámecké zahradě " + "Žluťoučký" * 8, state="scheduled",
              starts_at=DAY+"T15:00:00Z", ends_at=DAY+"T16:00:00Z", place="Galerie")
 PLANS = dict(lists=[dict(id="list", name="Kultura")], items=[EVENT], news=[])
 
@@ -67,6 +67,13 @@ def scenario(browser, role, width, modern=False):
     page.route("**/*", intercept)
     page.goto(SITE)
     loc = page.locator
+    expect(loc("#person")).to_be_visible()
+    loc("#person").focus()
+    page.keyboard.press("Tab")
+    expect(loc("#submit")).to_be_focused()
+    assert loc("#submit").evaluate(
+        "el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none'"
+    )
     page.fill("#person", role)
     page.click("#submit")
     page.fill("#pin", "12345678")
@@ -77,6 +84,29 @@ def scenario(browser, role, width, modern=False):
     expect(loc("#accessUntil")).to_contain_text("Dočasné přihlášení do")
     assert page.evaluate("!localStorage.getItem('jr.device.v1')")
     assert page.evaluate("getComputedStyle(document.querySelector('#grid')).display") == "grid"
+    page.evaluate("document.fonts.ready")
+    original_theme = loc("body").get_attribute("data-theme")
+    palettes = set()
+    for theme in ("light", "nature", "dark"):
+        palettes.add(page.evaluate("""theme => {
+            document.body.dataset.theme = theme
+            return getComputedStyle(document.body).backgroundColor
+        }""", theme))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert loc("#detail article").evaluate_all(
+            "rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1)"
+        )
+        if width <= 760:
+            tabs = loc("#tabs > button:visible")
+            expect(tabs).to_have_count(5 if modern else 4)
+            assert tabs.evaluate_all("""buttons => buttons.every(el =>
+                el.clientHeight >= 44 && el.scrollWidth <= el.clientWidth + 1
+            )""")
+    assert len(palettes) == 3
+    page.evaluate("""theme => {
+        if (theme === null) delete document.body.dataset.theme
+        else document.body.dataset.theme = theme
+    }""", original_theme)
     if modern:
         page.click("#permissions")
         page.select_option("#rights select", index=1)
