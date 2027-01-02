@@ -1,0 +1,96 @@
+dialog.jr-sheet .jr-handle, .jr-progress { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  html:has(dialog.jr-sheet[open]) { overflow: hidden; }
+  dialog.jr-sheet[open] {
+    --room: calc(var(--sheet-height, 100dvh) - env(safe-area-inset-top));
+    position: fixed;
+    inset: auto 0 var(--sheet-bottom, 0px);
+    margin: 0;
+    height: auto;
+    max-height: min(86dvh, var(--room));
+    width: 100%;
+    max-width: none;
+    padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+    box-shadow: 0 -8px 40px #19142b25;
+    overflow-wrap: anywhere;
+  }
+  dialog.jr-sheet[open].jr-full {
+    height: var(--room);
+    max-height: var(--room);
+    border-radius: 0;
+  }
+  dialog.jr-sheet[open] .jr-handle {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 44px;
+    background: transparent;
+    border: none;
+    margin: 0;
+    padding: 0;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: ns-resize;
+  }
+  .jr-handle::after {
+    content: '';
+    width: 44px;
+    height: 5px;
+    border-radius: 12px;
+    background: var(--border);
+  }
+  dialog.jr-sheet[open] :is(input,textarea,select) { font-size: 16px; }
+  dialog.jr-sheet[open] :is(.ib-head,.wf-head) {
+    position: static;
+    margin: 0 0 12px;
+    padding: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .jr-sheet :is(.ib-head,.wf-head) h2 {
+    margin: 0 auto 0 0;
+    font: bold 22px/1.2 Manrope, sans-serif;
+  }
+  .jr-sheet :is(.ib-head,.wf-head) > button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 22px;
+    border-radius: 50%;
+  }
+  .jr-sheet .wf-head button span { display: none; }
+  .jr-sheet .wf-head button::before { content: '×'; }
+  .jr-sheet .jr-progress {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .jr-progress span {
+    flex: 1;
+    height: 4px;
+    border-radius: 8px;
+    background: var(--line);
+  }
+  .jr-progress .reached { background: var(--accent); }
+  dialog.jr-sheet .wf-fields { grid-template-columns: minmax(0, 1fr); }
+  dialog.jr-sheet .wf-actions { gap: 8px; margin-bottom: 0; }
+  dialog.jr-sheet .wf-actions button { min-height: 44px; flex: 1 1 auto; }
+  dialog.jr-sheet .wf-actions .wf-primary { flex-grow: 2; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  dialog.jr-sheet[open] { animation: jr-rise 160ms ease-out; }
+  @keyframes jr-rise { from { transform: translateY(36px); opacity: .5; } }
+}
+dialog.jr-sheet .jr-handle:focus-visible {
+  outline: none;
+}
+dialog.jr-sheet .jr-handle:focus-visible::after {
+  background: var(--accent);
+}
