@@ -1,0 +1,265 @@
+dialog.workflow {
+  width: min(840px, 94vw);
+  max-height: 92dvh;
+  text-align: left;
+  overscroll-behavior: contain;
+  scroll-padding: 14px;
+}
+.workflow .wf-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+.workflow fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.workflow legend {
+  font-weight: 800;
+  color: var(--accent);
+}
+.workflow .wf-actions,
+.workflow .wf-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-block: 12px;
+}
+.workflow .wf-primary {
+  background: var(--accent);
+  color: var(--on);
+}
+.workflow .wf-fields > [role='alert'],
+.workflow .wf-review {
+  grid-column: 1 / -1;
+}
+.workflow .wf-review {
+  white-space: pre-wrap;
+  padding: 14px;
+  border-radius: var(--control-radius);
+  background: var(--soft);
+}
+.workflow .wf-list {
+  display: grid;
+  gap: 8px;
+}
+.workflow [role='alert'] {
+  color: var(--warning);
+}
+.workflow [role='status'] {
+  color: var(--green);
+}
+.workflow :is([role='alert'], [role='status']):empty {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  dialog.workflow {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .workflow .wf-actions button {
+    flex: 1 1 105px;
+  }
+  .workflow :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
+
+.workflow.collision {
+  overflow-wrap: anywhere;
+}
+.collision article,
+.collision fieldset {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.collision label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  min-height: 36px;
+}
+.collision :is(input, select, button) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.collision input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.collision [role='alert'] {
+  font-weight: bold;
+  color: var(--accent);
+}
+
+.gift-stock, .gift-editor {
+  overflow-wrap: anywhere;
+}
+.gift-stock .gift-bar, .gift-stock .gift-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+}
+.gift-stock .gift-name {
+  flex-wrap: nowrap;
+  font-size: 17px;
+}
+.gift-name svg {
+  flex: none;
+  color: var(--accent);
+}
+.gift-stock .gift-list {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.gift-list article {
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+}
+.gift-list summary {
+  cursor: pointer;
+  padding-block: 10px;
+}
+.gift-list details p {
+  white-space: pre-wrap;
+}
+.gift-stock input[type=search] {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.gift-stock label, .gift-editor label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  min-height: 44px;
+}
+.gift-editor :is(input:not([type=checkbox]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+}
+.gift-editor input[type=checkbox] {
+  width: 22px;
+  height: 22px;
+}
+.gift-stock :is(button,input,select), .gift-editor :is(button,select) {
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+}
+/* Keep mobile navigation still while the asynchronous storage status changes. */
+.workflow [role='status'][data-persistent] {
+  display: block;
+  min-height: 3em;
+  margin-block: 8px;
+}
+.workflow .draft-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: var(--control-radius);
+}
+.workflow .draft-entry :is(strong,small) {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.workflow .draft-entry button {
+  min-height: 44px;
+}
+
+.workflow .wf-transfer {
+  overflow-wrap: anywhere;
+}
+.wf-transfer fieldset + fieldset {
+  margin-top: 12px;
+}
+.wf-transfer p {
+  white-space: pre-line;
+  margin: 6px 0;
+}
+.wf-transfer select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+}
+
+.workflow .draft-versions {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.workflow .draft-versions:has(> strong) {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 10px;
+}
+.workflow .draft-versions button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.workflow .draft-diff {
+  overflow-wrap: anywhere;
+}
+.draft-diff section {
+  margin-block: 12px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: var(--control-radius);
+}
+.draft-diff h3, .draft-diff dl, .draft-diff dd {
+  margin: 0;
+}
+.draft-diff dt {
+  margin-top: 10px;
+  font-weight: 700;
+}
+.draft-diff dd {
+  white-space: pre-wrap;
+}
+@media (min-width: 640px) {
+  .draft-diff dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  .draft-diff dt { grid-row: 1; }
+}
+
+.workflow .wf-idea-repair {
+  overflow-wrap: anywhere;
+}
+.workflow .wf-idea-repair :is(label, select) {
+  display: block;
+  width: 100%;
+  margin-block: 8px;
+}
+.workflow .wf-review details, .workflow details.wf-review {
+  overflow-wrap: anywhere;
+}
