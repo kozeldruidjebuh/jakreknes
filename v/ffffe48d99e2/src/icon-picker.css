@@ -1,0 +1,63 @@
+.ph-icon {
+  vertical-align: middle;
+  flex: none;
+}
+.icon-field {
+  min-width: 0;
+  flex: 1;
+  align-self: end;
+}
+.icon-field button {
+  width: 100%;
+  margin-block: 6px;
+}
+.icon-picker[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, 96vw);
+  max-height: 94dvh;
+  padding: clamp(10px, 3vw, 18px);
+  text-align: left;
+}
+.icon-picker > * {
+  flex: none;
+  margin: 0;
+}
+.icon-picker input,
+.icon-picker select {
+  font-size: 16px;
+  width: 100%;
+}
+.icon-picker .icon-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 5px;
+  padding: 5px;
+  flex: 0 1 auto;
+  min-height: 60px;
+  max-height: 310px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.icon-choices button {
+  position: relative;
+  padding: 0;
+  min-height: 46px;
+  color: var(--accent);
+}
+.icon-choices .ph-icon {
+  width: 28px;
+  height: 28px;
+}
+.icon-choices [aria-pressed='true'] {
+  background: var(--soft);
+  border: 2px solid var(--accent);
+}
+.icon-choices [aria-pressed='true']::after {
+  content: '✓';
+  position: absolute;
+  right: 2px;
+  top: 0;
+  font-size: 12px;
+}
