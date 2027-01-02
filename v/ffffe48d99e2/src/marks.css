@@ -1,0 +1,86 @@
+/* Shared actions, person medallions and state symbols. */
+body {
+  --signal: #85430c;
+  --signal-bg: #ffebc5;
+  --seal-edge: var(--paper);
+}
+body[data-theme='nature'] {
+  --signal: #754300;
+  --signal-bg: #ffe8ad;
+}
+body[data-theme='dark'] {
+  --signal: #ffda8b;
+  --signal-bg: #553819;
+}
+body button:is(.primary, .wf-primary) {
+  min-height: 44px;
+  border-radius: var(--control-radius);
+  background-color: var(--accent);
+  color: var(--on);
+  font-weight: 800;
+  box-shadow: none;
+}
+body button:is(.primary, .wf-primary):disabled {
+  box-shadow: none;
+  opacity: .6;
+}
+body button:is(.primary, .wf-primary):active:enabled {
+  filter: brightness(.94);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:is(.primary, .wf-primary, .ib-card, .rw-card, .tb-card):active:enabled {
+    translate: 0 1px;
+  }
+}
+.statusTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 20px;
+  vertical-align: middle;
+}
+.statusTag svg { width: 16px; height: 16px; flex: none; }
+:is(.tb-icon, .ib-icon, .rw-icon, .gc-icon, .jr-person) {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--soft);
+  border: none;
+  box-shadow: none;
+}
+:is(.tb-icon,.ib-icon,.rw-icon) { border-radius: 12px; }
+.ib .ib-icon { width: 36px; height: 36px; }
+.rw-icon.rw-used, .gc-icon.gc-done {
+  background: var(--mint);
+  color: var(--green);
+}
+.ib-text .jr-people { gap: 12px; margin: 3px 0; }
+.jr-person {
+  width: 29px;
+  height: 29px;
+  font: bold 15px Manrope, sans-serif;
+}
+.jr-seal {
+  position: absolute;
+  bottom: -4px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--paper);
+  box-shadow: 0 0 0 2px var(--seal-edge);
+}
+.jr-seal svg { width: 14px; height: 14px; stroke-width: 3; }
+.jr-seal:is(.jr-achieved, .jr-yes) { background: var(--green); }
+.jr-seal.jr-no { background: var(--warning); }
+.jr-seal.jr-attention { background: var(--signal-bg); color: var(--signal); border: 1px solid; }
+.jr-seal.jr-attention svg { stroke-width: 3.5; }
+
+.jr-person .jr-seal { right: -7px; bottom: -5px; }
+.jr-seal.jr-earned { background: var(--signal-bg); color: var(--signal); }
+.jr-earned svg { fill: currentColor; stroke-width: 1.5; }
